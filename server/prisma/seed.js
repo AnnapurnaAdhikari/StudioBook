@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/lib/password.js';
 import { ROLES } from '../src/constants.js';
+import { addDays, toDateOnly } from '../src/utils/dates.js';
 
 const prisma = new PrismaClient();
 
@@ -69,6 +70,32 @@ const demoClasses = [
   },
 ];
 
+const demoRooms = ['Studio A', 'Studio B', 'Studio C'];
+
+// Dates are relative to the day the seed runs so the demo always has an
+// upcoming week of sessions. Times are studio wall-clock time (UTC).
+const demoSessionPlan = [
+  { dayOffset: 1, startTime: '09:00', title: 'Morning Ballet', room: 'Studio A', instructor: 'instructor@studio.test' },
+  { dayOffset: 1, startTime: '18:30', title: 'Power Pilates', room: 'Studio B', instructor: 'priya@studio.test' },
+  { dayOffset: 2, startTime: '07:30', title: 'Sunrise Yoga', room: 'Studio A', instructor: 'diego@studio.test' },
+  { dayOffset: 2, startTime: '19:00', title: 'Contemporary Flow', room: 'Studio C', instructor: 'priya@studio.test' },
+  { dayOffset: 3, startTime: '09:00', title: 'Morning Ballet', room: 'Studio A', instructor: 'instructor@studio.test' },
+  { dayOffset: 3, startTime: '16:30', title: 'Kids Hip Hop', room: 'Studio B', instructor: 'diego@studio.test' },
+  { dayOffset: 4, startTime: '18:30', title: 'Power Pilates', room: 'Studio B', instructor: 'priya@studio.test' },
+  {
+    dayOffset: 5,
+    startTime: '07:30',
+    title: 'Sunrise Yoga',
+    room: 'Studio A',
+    instructor: 'diego@studio.test',
+    duration: 75,
+    capacity: 20,
+  },
+  { dayOffset: 5, startTime: '19:00', title: 'Contemporary Flow', room: 'Studio C', instructor: 'priya@studio.test' },
+  { dayOffset: 6, startTime: '10:00', title: 'Morning Ballet', room: 'Studio A', instructor: 'instructor@studio.test' },
+  { dayOffset: 7, startTime: '18:00', title: 'Kids Hip Hop', room: 'Studio C', instructor: 'diego@studio.test' },
+];
+
 async function main() {
   for (const demo of demoUsers) {
     const passwordHash = await hashPassword(demo.password);
@@ -99,6 +126,62 @@ async function main() {
     }
     console.log(`  ${demo.discipline.padEnd(14)} ${demo.title}`);
   }
+
+  console.log('\nRooms:');
+  const roomIds = {};
+  for (const name of demoRooms) {
+    const room = await prisma.room.upsert({
+      where: { name },
+      update: {},
+      create: { name },
+    });
+    roomIds[name] = room.id;
+    console.log(`  ${name}`);
+  }
+
+  const classRows = await prisma.class.findMany({
+    where: { title: { in: demoClasses.map((demo) => demo.title) } },
+    select: { id: true, title: true, defaultDuration: true, defaultCapacity: true },
+  });
+  const classIds = Object.fromEntries(classRows.map((row) => [row.title, row.id]));
+  const instructorRows = await prisma.user.findMany({
+    where: { role: ROLES.INSTRUCTOR },
+    select: { id: true, email: true },
+  });
+  const instructorIds = Object.fromEntries(
+    instructorRows.map((row) => [row.email, row.id]),
+  );
+
+  const today = toDateOnly(new Date());
+  console.log('\nSessions (next seven days):');
+  for (const demo of demoSessionPlan) {
+    const date = addDays(today, demo.dayOffset);
+    const classRow = classRows.find((row) => row.title === demo.title);
+
+    const existing = await prisma.session.findFirst({
+      where: { classId: classIds[demo.title], date, startTime: demo.startTime },
+    });
+    if (existing) {
+      console.log(`  kept    ${demo.title.padEnd(18)} ${date.toISOString().slice(0, 10)} ${demo.startTime}`);
+      continue;
+    }
+
+    await prisma.session.create({
+      data: {
+        classId: classIds[demo.title],
+        roomId: roomIds[demo.room],
+        primaryInstructorId: instructorIds[demo.instructor],
+        date,
+        startTime: demo.startTime,
+        duration: demo.duration ?? classRow.defaultDuration,
+        capacity: demo.capacity ?? classRow.defaultCapacity,
+      },
+    });
+    console.log(
+      `  created ${demo.title.padEnd(18)} ${date.toISOString().slice(0, 10)} ${demo.startTime} ${demo.room}`,
+    );
+  }
+  if (demoSessionPlan.length === 0) console.log('  none');
 
   console.log('\nSeed complete. Demo passwords:');
   console.log('  staff@studio.test      StudioStaff123!');
