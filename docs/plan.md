@@ -1,7 +1,7 @@
 # Plan
 
-> Living document, updated after each milestone. This revision covers Phase 0
-> and Goal 1 only; later sections will be filled in as those goals happen.
+> Living document, updated after each milestone. This revision covers Phase 0,
+> Goal 1 and Goal 2. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -47,6 +47,7 @@ booking rules over polish.
 |-------|----------|--------|-------|
 | Phase 0 — setup and schema | 45–60 min | ~25 min (first scaffold file 23:33 to end of Goal 1 work) | Fewer moving parts than expected because SQLite removed the need to install/run Postgres |
 | Goal 1 — auth and roles | 60–75 min | ~35 min including tests and docs | Included the frontend shell reused by all later goals |
+| Goal 2 — classes | 45–60 min | ~30 min including tests, UI and docs | Service, routes, 11 tests, list/create/edit/archive/restore UI, seeded demo classes |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.

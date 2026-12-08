@@ -31,6 +31,13 @@ is validated again on the server with Zod. A direct HTTP request with an
 instructor token to a staff-only endpoint returns `403 FORBIDDEN`; this is
 covered by an automated test.
 
+## Implemented modules
+
+| Module | Status | Notes |
+|--------|--------|-------|
+| Accounts and roles | Complete | Staff-only account administration; instructor access denied server-side |
+| Classes | Complete | Create, view, edit, archive, restore; archived classes filtered out by default |
+
 ## Request path: signing in and opening the staff-only team screen
 
 1. `LoginPage` posts `{ email, password }` to `POST /api/auth/login` through the
@@ -53,6 +60,24 @@ covered by an automated test.
 7. If the API returns `401` for any non-login request, the Axios interceptor
    clears the token and emits an event; `AuthContext` signs the UI out and the
    protected route sends the browser to `/login`.
+
+## Request path: creating and archiving a class
+
+1. Staff open `/classes`. The page requests `GET /api/classes?status=active`.
+   The router's staff guard hides the screen from instructors, and the API
+   independently rejects an instructor token with `403`.
+2. "New class" posts the form to `POST /api/classes`. Zod validates title,
+   description, discipline, duration (5–480) and capacity (1–1000), rejecting
+   unknown fields so `archived` cannot be set directly.
+3. `class.service.createClass` writes one row and returns it with a session
+   count. The React page refetches the active list so the table reflects the
+   server, not an optimistic guess.
+4. Archiving posts to `/api/classes/:id/archive`. The service flips `archived`
+   and stamps `archivedAt`; it never touches `Session` or `Booking` rows. The
+   default list query filters `archived: false`, while
+   `?status=archived` and `?status=all` expose archived templates to staff.
+5. Restore clears the flag and timestamp. Repeated archive/restore actions
+   return `409` with a specific error code (`ALREADY_ARCHIVED` / `NOT_ARCHIVED`).
 
 ## Security notes
 
@@ -80,6 +105,6 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Booking, scheduling and analytics modules are not implemented yet; they
-  arrive in Goals 2–10. The database schema for them already exists so the
-  schema only needs to evolve once (see `docs/schema.md`).
+- Session scheduling, bookings, co-instructors, search, recurring generation,
+  analytics, booking history and membership alerts are not implemented yet;
+  they arrive in Goals 3–10. Their tables already exist (see `docs/schema.md`).

@@ -5,21 +5,21 @@
 
 ## Current phase
 
-Phase 0 complete. Goal 1 complete. **Stopped and waiting for `NEXT` before
-starting Goal 2.**
+Phase 0 complete. Goals 1–2 complete. **Stopped and waiting for `NEXT` before
+starting Goal 3.**
 
 ## Completed goals
 
 | # | Goal | Status |
 |---|------|--------|
 | 0 | Project inspection and environment setup | Done |
-| 1 | Accounts and roles | Done — 17 backend tests passing, UI verified in browser |
+| 1 | Accounts and roles | Done — 17 tests, UI verified |
+| 2 | Classes | Done — 11 tests, UI verified, archive preserves sessions/bookings |
 
 ## Pending goals
 
 | # | Goal | Status |
 |---|------|--------|
-| 2 | Classes | Not started |
 | 3 | Sessions inside classes | Not started |
 | 4 | Booking lifecycle and business rules | Not started |
 | 5 | Co-instructors | Not started |
@@ -39,73 +39,81 @@ starting Goal 2.**
 - Test tooling: Vitest 3 + Supertest.
 - Local URLs: API `http://localhost:4000`, web `http://localhost:5173`.
 
-## Files created/modified (through Goal 1)
+## Implemented functionality
 
-### Root
-- `package.json`, `.gitignore`
-- `PROGRESS.md`, `SUBMISSION.md` (partial)
-- `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`, `docs/decisions.md`, `docs/ai-prompts.md`
+- Email/password login, JWT auth, bcrypt hashing, logout, session restore,
+  protected routes, server-side staff/instructor enforcement.
+- Staff account creation and listing (Team & accounts).
+- Class management: list active/archived/all, create, view, edit, archive,
+  restore. Archive is a soft flag; sessions and bookings are untouched.
+- Seeded demo users and five demo classes.
 
-### Server
-- `server/package.json`, `server/.env.example`, `server/.env` (ignored), `server/vitest.config.js`
-- `server/prisma/schema.prisma` — all tables for Goals 1–10
-- `server/prisma/seed.js` — demo staff/instructor accounts
-- `server/scripts/prepare-postgres-schema.mjs` — deployment schema generator
-- `server/src/index.js`, `app.js`, `constants.js`
-- `server/src/config/env.js`, `src/lib/{prisma,password,tokens}.js`
-- `server/src/middleware/{auth,errorHandler,validate,rateLimit}.js`
-- `server/src/utils/{httpError,asyncHandler,dates}.js`
-- `server/src/validation/{auth,user}.js`
-- `server/src/services/{auth.service,user.service}.js`
-- `server/src/controllers/{auth.controller,user.controller}.js`
-- `server/src/routes/{index,auth.routes,user.routes}.js`
-- `server/tests/{globalSetup.js,helpers/db.js,auth.test.js,authorization.test.js}`
+## Files created/modified
 
-### Client
-- `client/package.json`, `client/vite.config.js`, `client/index.html`, `client/.env.example`
-- `client/public/favicon.svg`
-- `client/src/main.jsx`, `App.jsx`, `index.css`, `navigation.js`
-- `client/src/api/{client,auth,users}.js`
-- `client/src/context/{AuthContext,ToastContext}.jsx`
-- `client/src/components/layout/{AppLayout,Sidebar,Topbar}.jsx`
-- `client/src/components/ProtectedRoute.jsx`, `RoleGuard.jsx`
-- `client/src/components/ui/{Button,Input,Select,Card,Badge,Modal,ConfirmDialog,EmptyState,PageHeader,Spinner,index}.jsx`
-- `client/src/pages/{LoginPage,DashboardPage,UsersPage,NotFoundPage}.jsx`
-- `client/src/lib/format.js`
+### Goal 1 and earlier
+See the previous revision history in git. Highlights: Prisma schema with all
+tables, auth/user services and tests, React shell, docs, PROGRESS, SUBMISSION.
+
+### Goal 2 additions
+- Server
+  - `server/src/validation/class.js`
+  - `server/src/services/class.service.js`
+  - `server/src/controllers/class.controller.js`
+  - `server/src/routes/class.routes.js`
+  - `server/src/routes/index.js` (mount `/api/classes`)
+  - `server/tests/classes.test.js`
+  - `server/prisma/seed.js` (five demo classes)
+- Client
+  - `client/src/api/classes.js`
+  - `client/src/components/ui/Textarea.jsx`, `client/src/components/ui/index.js`
+  - `client/src/components/classes/ClassFormModal.jsx`
+  - `client/src/pages/ClassesPage.jsx`
+  - `client/src/navigation.js`, `client/src/App.jsx`
+- Docs
+  - `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`,
+    `docs/decisions.md` (Decisions 8–9), `docs/ai-prompts.md`
+  - `PROGRESS.md`, `SUBMISSION.md`
 
 ## Database
 
-- SQLite database created at `server/prisma/dev.db` via `prisma db push`.
-- All tables present: `User`, `Room`, `Class`, `Session`, `SessionInstructor`,
-  `Member`, `Booking`, `BookingEvent`, `MembershipAlertDismissal`.
-- Seeded users: `staff@studio.test` / `StudioStaff123!`,
-  `instructor@studio.test` / `Instructor123!`, plus `priya@studio.test` and
-  `diego@studio.test` with `Instructor123!`.
-- Test database: `server/prisma/test.db`, reset before each test run.
+- SQLite `server/prisma/dev.db`; test DB `server/prisma/test.db` reset per run.
+- Tables: `User`, `Room`, `Class`, `Session`, `SessionInstructor`, `Member`,
+  `Booking`, `BookingEvent`, `MembershipAlertDismissal`.
+- Seeded: staff@studio.test, instructor@studio.test, priya@studio.test,
+  diego@studio.test; classes Morning Ballet, Power Pilates, Contemporary Flow,
+  Sunrise Yoga, Kids Hip Hop. Passwords in `SUBMISSION.md`.
+- No schema changes were needed in Goal 2; the `Class` table was created in
+  Phase 0.
 
 ## Tests executed and results
 
-| Command | Result |
-|---------|--------|
-| `npm --prefix server test` | 2 files, 17 tests passed (auth 10, authorization 7) |
-| `npm --prefix client run build` | Production build succeeded (367.79 kB JS, 35.01 kB CSS) |
-| Live API: instructor `GET /api/users` with a valid token | `403 FORBIDDEN` with explanatory JSON |
-| Browser: staff login → dashboard → team list → create instructor → toast | Passed, no console errors |
-| Browser: sign out → instructor login → no Team nav → direct `/team` | Passed, shows Access denied, no console errors |
+| Command / check | Result |
+|-----------------|--------|
+| `npm --prefix server test` | 3 files, **28 tests passed** (auth 10, authorization 7, classes 11) |
+| `npm --prefix client run build` | Production build succeeded |
+| Browser: staff `/classes` list, five seeded classes | Passed |
+| Browser: create "Evening Salsa" → toast + row | Passed |
+| Browser: edit capacity 20 → 24 | Passed |
+| Browser: archive → confirm dialog → hidden from Active | Passed |
+| Browser: Archived filter shows it; restore → Active again | Passed |
+| Browser: cancel archive leaves class active | Passed |
+| Browser: instructor sidebar has no Classes; direct `/classes` shows Access denied | Passed |
+| Browser console errors during class flows | None |
 
 ## Known issues / notes
 
-- JWT is stored in `localStorage`; documented XSS trade-off in `docs/decisions.md`.
-- Logout is client-side only (stateless JWT); no server-side revocation.
-- Deployment/provider switch is prepared but not yet exercised against Postgres.
-- The dashboard is a role/permissions placeholder until Goal 8 replaces it with
-  real analytics. The placeholder copy explicitly says modules are being
-  connected, so it is not presented as finished analytics.
-- Browser-tool accessibility snapshots return truncated trees in this
-  environment; DOM inspection and screenshots were used instead. No app errors.
+- JWT in `localStorage` and stateless logout remain documented trade-offs.
+- Instructors cannot read classes at all (Decision 9); session responses in
+  Goal 3+ will embed the class summary they need.
+- Archived classes can still be edited in the current UI; this is intentional
+  and not restricted by the brief.
+- The dashboard is still a role/permissions placeholder until Goal 8.
+- PostgreSQL deployment is prepared but not exercised yet.
+- Browser accessibility snapshots are truncated in this environment; DOM
+  inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-Wait for the user to type `NEXT`. Then implement **Goal 2: Classes** only
-(schema already exists; add service, routes, validation, tests, and staff UI with
-archive/restore; update docs and commit).
+Wait for `NEXT`. Then implement **Goal 3: Sessions inside classes** only —
+rooms, session CRUD, duration/capacity defaults with overrides, validation,
+staff-only access, class detail view showing its sessions, tests, docs, commit.

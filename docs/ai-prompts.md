@@ -79,4 +79,46 @@ brief:
   tokens, deleted user, duplicate email, invalid role escalation, short password,
   stale role claim, and the happy path.
 
-No separate prompt was issued for Goals 2–10 yet.
+No separate prompt was issued for Goals 3–10 yet.
+
+## Goal 2 — classes
+
+### Prompt
+
+The user replied `next` per the required workflow, meaning Goal 2 only. The
+governing requirement came from the original brief:
+
+> "Studio staff create classes with a title, a description, a discipline, a
+> default duration, and a default capacity, and can edit them later. Classes can
+> be archived and restored. Archiving hides a class from the default views
+> without destroying its sessions or bookings."
+
+My self-imposed constraints were: staff-only on the server, an explicit archived
+filter, no session functionality yet (that is Goal 3), and a test that proves
+archiving leaves sessions and bookings untouched.
+
+### What I got
+
+- `class.service.js`, controller, routes and Zod validation.
+- 11 backend tests, including archive preservation using directly-created
+  session and booking rows.
+- A Classes page with active/archived/all filters, create/edit modal, archive
+  confirmation, restore, loading/empty/error states, and toasts.
+- Five seeded demo classes so the screen is not empty.
+
+### What I corrected
+
+1. **A browser test step failed with "Cannot read properties of undefined".**
+   The wait for "Evening Salsa" after switching to the Archived filter matched the
+   still-visible success toast, so the script looked for the table row before the
+   filtered response rendered. I changed the wait to the Restore button, which
+   only exists in the rendered archived row. The application was correct; the
+   test sequencing was not.
+2. **Formatting slip in the success toast call** (`notify.success(..., )`) was
+   cleaned up before the production build.
+3. **Scope decision:** instructors were blocked from class *reads* as well as
+   writes, not just management. This keeps their surface to assigned sessions
+   only; recorded as Decision 9. If a later goal needs instructor-facing class
+   metadata, it will be embedded in the session response rather than opening the
+   class endpoints.
+

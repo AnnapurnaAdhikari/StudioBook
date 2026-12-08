@@ -50,7 +50,7 @@ Additional instructor accounts for co-instructor testing:
 | # | Goal | Status | Notes |
 |---|------|--------|-------|
 | 1 | Accounts and roles | Done | JWT auth, bcrypt, staff/instructor roles enforced server-side; 17 tests |
-| 2 | Classes | Not started | |
+| 2 | Classes | Done | Create, view, edit, archive, restore; archived filter; instructor reads/writes blocked; 11 tests |
 | 3 | Sessions inside classes | Not started | |
 | 4 | Booking lifecycle and business rules | Not started | |
 | 5 | Co-instructors | Not started | |
@@ -62,8 +62,8 @@ Additional instructor accounts for co-instructor testing:
 
 ## How much time did you actually spend?
 
-Phase 0 + Goal 1: approximately one hour of wall-clock work measured from the
-first scaffold file to the end of the milestone. The full brief budget is 12
+Phase 0 + Goals 1–2: roughly 1.5 hours of wall-clock work, measured from the
+first scaffold file across the two milestones. The full brief budget is 12
 hours; actuals will be added as the build continues.
 
 ## What would you do next, with another 12 hours?

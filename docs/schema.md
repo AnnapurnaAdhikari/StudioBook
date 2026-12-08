@@ -195,6 +195,11 @@ The line is drawn where portability and migration simplicity matter. Database
 enums and partial indexes would enforce more, but at the cost of two divergent
 schemas. The trade-off is revisited in `docs/decisions.md`.
 
+Archive state is a plain `Class.archived` flag rather than a delete. No database
+constraint stops a session being attached to an archived class (Goal 3 will reject
+that in the session service); the flag only controls which classes queries
+return. Sessions and bookings are never cascaded from it.
+
 ## Deliberate denormalisation
 
 1. **`Session.bookedCount`.** The count of seat-holding bookings is stored on the

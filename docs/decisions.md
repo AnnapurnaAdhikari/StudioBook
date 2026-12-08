@@ -108,3 +108,31 @@
   small and makes the request path obvious to a reviewer. React Query would
   become attractive once booking lists and dashboards add caching and
   invalidation; it was not needed for this milestone.
+
+## Decision 8 — Archive as a soft flag, not deletion
+
+- **Chose:** `Class.archived` + `archivedAt`, with explicit archive/restore
+  endpoints. Default list queries filter archived rows; staff can request
+  `archived` or `all`.
+- **Rejected:** Hard delete, or a separate `archived_classes` table.
+- **Why:** The brief requires archive to hide a class without destroying its
+  sessions or bookings. A flag keeps foreign keys intact and is reversible in
+  one update. A separate table would move rows around and complicate history.
+  The test suite creates a session and booking, archives the class, and asserts
+  both still exist. The trade-off is that every future class query must remember
+  to filter, so the filter lives in the service rather than in controllers.
+
+## Decision 9 — Class reads are staff-only for now
+
+- **Chose:** Require `STAFF` for every `/api/classes` endpoint, including the
+  list and single-class reads.
+- **Rejected:** Allowing instructors to browse all classes (or archived classes).
+- **Why:** Goal 2 names class management as a staff responsibility, and the
+  instructor brief is deliberately narrow: they may see sessions where they are
+  assigned, not the studio's whole catalogue. Letting instructors browse classes
+  would leak information outside that rule. When instructor session views are
+  built in Goals 3–5, those responses will embed the class summary they need, so
+  there is still no reason to open the class endpoints. If the product later wants
+  a read-only class catalogue for instructors, the authorisation guard changes
+  without touching the service.
+
