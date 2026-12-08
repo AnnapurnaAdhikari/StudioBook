@@ -1,0 +1,66 @@
+# Plan
+
+> Living document, updated after each milestone. This revision covers Phase 0
+> and Goal 1 only; later sections will be filled in as those goals happen.
+
+## Strategy
+
+The brief is explicit that finishing fewer goals properly beats a broad but
+shallow implementation. I therefore built the foundation and one complete
+vertical slice before starting the next goal, keeping each goal shippable:
+
+1. Schema first, once. All tables the ten goals need are created in Phase 0, so
+   later work adds services and UI rather than repeated migrations. This is the
+   one place where I deliberately worked ahead of the goal order.
+2. Authentication and role enforcement next, because every later endpoint needs
+   `requireAuth`/`requireRole` and every screen needs the authenticated shell.
+3. Then the domain in dependency order: classes → sessions → bookings →
+   co-instructors → search → recurring generation/CSV → dashboard → history →
+   alerts.
+4. Documentation and a meaningful commit at the end of each goal, not at the end
+   of the project.
+
+## Session breakdown and order
+
+| Session | Scope | Why here |
+|---------|-------|----------|
+| 0 | Inspection, stack choice, scaffolding, schema, seed, app shell | Everything else depends on it |
+| 1 | Accounts, roles, JWT, protected routes, RBAC tests, team screen | Security is a prerequisite for every feature |
+| 2 | Classes CRUD, archive/restore | Sessions belong to classes |
+| 3 | Rooms and sessions, class detail view | Bookings belong to sessions |
+| 4 | Booking lifecycle, capacity concurrency, waitlist FIFO, settlement | Core business value; depends on sessions and members |
+| 5 | Co-instructors and instructor-scoped views | Extends session access rules from Goal 4 |
+| 6 | Server-side booking search, filters, sort, pagination | Needs bookings in volume |
+| 7 | Recurring generation with overlap detection, attendance CSV | Scheduling convenience on top of sessions |
+| 8 | Dashboard and analytics with Recharts | Needs real bookings and attendance data |
+| 9 | Immutable booking history and timeline UI | Wraps the booking operations built in Goals 4–6 |
+| 10 | Membership expiry alerts and dismissal semantics | Depends on members and staff actions |
+| Final | Deployment, seeded demo data, SUBMISSION.md | Must verify live URLs, not just localhost |
+
+## Estimates vs actuals
+
+The assignment suggests a 12-hour budget. The user required completion by the
+next day, so the plan is compressed and prioritises correctness of the core
+booking rules over polish.
+
+| Scope | Estimate | Actual | Notes |
+|-------|----------|--------|-------|
+| Phase 0 — setup and schema | 45–60 min | ~25 min (first scaffold file 23:33 to end of Goal 1 work) | Fewer moving parts than expected because SQLite removed the need to install/run Postgres |
+| Goal 1 — auth and roles | 60–75 min | ~35 min including tests and docs | Included the frontend shell reused by all later goals |
+
+Actuals are measured from filesystem timestamps for this session, not recalled
+after the fact.
+
+## What I cut when short
+
+Nothing has been cut yet. The known upfront cuts are the stretch ideas in the
+brief; they are out of scope until all ten goals and deployment are done.
+
+## Risks to watch
+
+- Goal 4 is the highest-risk piece: concurrency and status transitions. Time
+  reserved for deliberate testing of simultaneous bookings and FIFO promotion.
+- Goal 9's "immutable" history is enforced in application code because the
+  SQLite/Postgres portability choice rules out provider-specific triggers in the
+  Prisma schema. This is documented rather than hidden.
+- Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.

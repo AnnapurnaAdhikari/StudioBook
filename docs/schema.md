@@ -1,0 +1,232 @@
+# Schema
+
+> Living document. This revision covers the schema as created in Phase 0. All
+> tables required by the ten goals exist now; the business services that use
+> them are implemented goal by goal.
+
+The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
+SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
+`DateTime` → DATETIME) and to PostgreSQL types when the deployment variant is
+generated. IDs are Prisma `cuid()` strings. All timestamps are UTC.
+
+## Tables
+
+### `User`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | cuid |
+| `email` | TEXT, unique | normalised to lowercase by validation |
+| `name` | TEXT | display name |
+| `passwordHash` | TEXT | bcrypt hash, never returned by the API |
+| `role` | TEXT | `STAFF` or `INSTRUCTOR`, validated in application code |
+| `createdAt` | TIMESTAMP | default now |
+| `updatedAt` | TIMESTAMP | auto-updated |
+
+### `Room`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `name` | TEXT, unique | e.g. "Studio A" |
+| `archived` | BOOLEAN | hides a room without deleting history |
+| `createdAt`, `updatedAt` | TIMESTAMP | |
+
+### `Class`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `title` | TEXT | |
+| `description` | TEXT | |
+| `discipline` | TEXT | e.g. Ballet, Pilates |
+| `defaultDuration` | INTEGER | minutes |
+| `defaultCapacity` | INTEGER | seats |
+| `archived` | BOOLEAN | default false |
+| `archivedAt` | TIMESTAMP, nullable | set when archived |
+| `createdAt`, `updatedAt` | TIMESTAMP | |
+
+Index: `(archived)` for the default/archived list filters.
+
+### `Session`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `classId` | TEXT, FK → `Class.id` | required, exactly one class |
+| `roomId` | TEXT, FK → `Room.id` | required |
+| `primaryInstructorId` | TEXT, FK → `User.id` | exactly one primary instructor |
+| `date` | TIMESTAMP | date-only value at 00:00 UTC |
+| `startTime` | TEXT | wall-clock `"HH:mm"` |
+| `duration` | INTEGER | minutes; defaults from class, overridable |
+| `capacity` | INTEGER | seats; defaults from class, overridable |
+| `bookedCount` | INTEGER | denormalised count of seat-holding bookings |
+| `createdAt`, `updatedAt` | TIMESTAMP | |
+
+Indexes: `classId`, `date`, `primaryInstructorId`, `roomId`.
+
+**Why date + startTime instead of one instant?** The studio thinks in wall-clock
+terms: "Tuesday at 18:30". Storing a UTC instant would display 18:30 as 00:00
+for a browser in another timezone. A date-only value plus an `"HH:mm"` string
+keeps the schedule stable for every viewer. The service combines them into UTC
+instants when it needs to compare against `now` or detect overlapping intervals.
+The limitation is that the studio timezone is fixed (effectively UTC) and DST is
+not modelled; see `docs/decisions.md`.
+
+### `SessionInstructor` (many-to-many junction)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `sessionId` | TEXT, FK → `Session.id`, cascade delete | |
+| `instructorId` | TEXT, FK → `User.id` | co-instructor |
+| `createdAt` | TIMESTAMP | |
+
+Unique `(sessionId, instructorId)` prevents duplicate assignments. The primary
+instructor is not stored here; the service rejects adding the primary as a
+co-instructor. Index on `instructorId` supports "all sessions for this
+instructor".
+
+### `Member`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `name` | TEXT | |
+| `email` | TEXT, unique | |
+| `membershipExpiry` | TIMESTAMP | date-only at 00:00 UTC |
+| `createdAt`, `updatedAt` | TIMESTAMP | |
+
+Index: `membershipExpiry` for the alerts query.
+
+### `Booking`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `memberId` | TEXT, FK → `Member.id` | |
+| `sessionId` | TEXT, FK → `Session.id` | |
+| `status` | TEXT | `BOOKED`, `WAITLISTED`, `CANCELLED`, `ATTENDED`, `NO_SHOW` |
+| `activeSlot` | INTEGER, nullable | `1` while active, `NULL` once cancelled/settled |
+| `bookedAt` | TIMESTAMP | booking time; FIFO uses this plus id |
+| `cancelledAt` | TIMESTAMP, nullable | |
+| `settledAt` | TIMESTAMP, nullable | |
+
+Constraints/indexes: unique `(memberId, sessionId, activeSlot)`, `(sessionId, status)`,
+`(memberId)`, `(bookedAt)`, `(activeSlot)`.
+
+**The partial-unique trick.** The brief allows a member to cancel, and does not
+forbid them re-booking later. A plain unique `(memberId, sessionId)` would block
+that forever. PostgreSQL partial indexes (`WHERE status IN ('BOOKED','WAITLISTED')`)
+are not portable to SQLite through Prisma, so `activeSlot` stands in for the
+predicate: it is `1` for active bookings and `NULL` otherwise. Both databases
+treat NULLs as distinct in unique indexes, so multiple historical bookings can
+coexist while at most one active booking per member/session can. The occupancy
+count and active-slot updates are performed in the same transaction.
+
+### `BookingEvent` (append-only timeline)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `bookingId` | TEXT, FK → `Booking.id` | |
+| `type` | TEXT | `CREATED`, `STATUS_CHANGED`, `NOTE` |
+| `fromStatus` | TEXT, nullable | |
+| `toStatus` | TEXT, nullable | |
+| `actorId` | TEXT, nullable, FK → `User.id` | who caused the event |
+| `note` | TEXT, nullable | staff note |
+| `createdAt` | TIMESTAMP | event time |
+
+Index `(bookingId, createdAt)` for timeline reads. The application exposes no
+update or delete operation for this table. A production database would also
+revoke UPDATE/DELETE grants from the application role and/or add a trigger.
+
+### `MembershipAlertDismissal`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT, PK | |
+| `memberId` | TEXT, FK → `Member.id` | |
+| `expiryDate` | TIMESTAMP | the exact expiry value that was dismissed |
+| `dismissedById` | TEXT, FK → `User.id` | |
+| `dismissedAt` | TIMESTAMP | |
+
+Unique `(memberId, expiryDate)`. Dismissal is keyed to the date it was made
+against, so editing the member to a new later expiry produces a different
+`expiryDate` and the alert can reappear. This is deliberate: a boolean
+`alertDismissed` flag would suppress the new alert forever.
+
+## Relationship summary
+
+- `User` 1—N `Session` (primary instructor, `primaryInstructorId`).
+- `User` N—M `Session` through `SessionInstructor` (co-instructors).
+- `Class` 1—N `Session`.
+- `Room` 1—N `Session`.
+- `Session` 1—N `Booking`.
+- `Member` 1—N `Booking`.
+- `Booking` 1—N `BookingEvent`.
+- `Member` 1—N `MembershipAlertDismissal`; `User` 1—N dismissals.
+- `Member` 1—N `Booking` is not unique: a member can book many sessions.
+
+## Database constraints vs application validation
+
+**Enforced by the database**
+
+- Primary keys and foreign keys (referential integrity).
+- Unique email on `User` and `Member`; unique room name.
+- Unique `(sessionId, instructorId)` for co-instructors.
+- Unique `(memberId, sessionId, activeSlot)` for one active booking.
+- Unique `(memberId, expiryDate)` for dismissals.
+- Cascade delete of junction rows when a session is deleted.
+
+**Enforced by application code**
+
+- Allowed values for `role`, `booking.status`, and event `type` (strings instead
+  of database enums, for SQLite/Postgres portability).
+- Role permissions (staff vs instructor).
+- Booking state machine, membership expiry checks, capacity rules, FIFO
+  promotion, settlement-after-start rule.
+- Positive durations/capacities, valid dates and times, non-empty class fields.
+- Instructor/room interval overlap detection for recurring generation.
+- Refusing to delete a session that has bookings.
+- Append-only semantics of `BookingEvent`.
+
+The line is drawn where portability and migration simplicity matter. Database
+enums and partial indexes would enforce more, but at the cost of two divergent
+schemas. The trade-off is revisited in `docs/decisions.md`.
+
+## Deliberate denormalisation
+
+1. **`Session.bookedCount`.** The count of seat-holding bookings is stored on the
+   session rather than computed with `COUNT(*)` on every booking attempt. It is
+   the atomic capacity guard: a conditional update only succeeds while
+   `bookedCount < capacity`, which makes overbooking impossible without a
+   read-modify-write race. It is maintained transactionally alongside bookings.
+   If it ever drifts, it can be rebuilt from `Booking` rows.
+2. **`Booking.activeSlot`.** See the partial-unique explanation above; it
+   duplicates information already in `status` to get a portable uniqueness rule.
+3. **Date and start time are separate.** Not strictly denormalisation, but the
+   schedule avoids storing a derived UTC instant so display never shifts across
+   timezones.
+
+## What would break first at 100x the data
+
+- **SQLite's single-writer model.** Every booking and cancellation is a write.
+  With 100x traffic, write contention and `SQLITE_BUSY` errors appear first.
+  The schema is Postgres-ready; moving the datasource is the fix, not a rewrite.
+  Postgres also lets the capacity counter be updated with row-level locking.
+- **Unindexed dashboard aggregations.** "Bookings grouped by class" joins
+  `Booking → Session → Class` over a growing booking table. Composite indexes
+  such as `(sessionId, status)` exist, but a materialised daily summary would be
+  needed at very high volume.
+- **Booking search.** Filters/sorts over member name/email require joins and
+  `LIKE` scans. At 100x, add trigram/`ILIKE` indexes or a search index; pagination
+  with `OFFSET` also degrades deep into the list (keyset pagination would help).
+- **Timeline volume.** `BookingEvent` grows with every state change. It is
+  append-only and will become the largest table; partition by month or archive
+  cold bookings eventually.
+- **Alert queries.** Membership alerts scan `Member.membershipExpiry`; the index
+  helps, but a nightly materialised "expiring soon" set would be better at scale.
+- **Counter hot rows.** A popular session's row is updated by every booking; at
+  extreme concurrency this serialises on one row. Sharding counters or using a
+  queue would be the next step.

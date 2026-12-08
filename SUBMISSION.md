@@ -1,0 +1,80 @@
+# Submission
+
+> Status: in progress. Phase 0 and Goal 1 are complete. Deployment details will
+> be filled in during the final submission phase; nothing here claims a live
+> deployment yet.
+
+## Links
+
+- **GitHub repository:** pending — no remote configured yet
+- **Live application:** pending — not deployed yet
+
+## Notes for the reviewer
+
+Local development:
+
+```
+npm install
+npm install --prefix server
+npm install --prefix client
+
+cp server/.env.example server/.env   # then set JWT_SECRET
+npm --prefix server run db:push
+npm --prefix server run seed
+npm run dev
+```
+
+API: `http://localhost:4000` · Web: `http://localhost:5173`
+
+## Demo credentials
+
+| Role | Email | Password |
+|------|-------|----------|
+| Studio staff | staff@studio.test | StudioStaff123! |
+| Instructor | instructor@studio.test | Instructor123! |
+
+Additional instructor accounts for co-instructor testing:
+`priya@studio.test` and `diego@studio.test`, both `Instructor123!`.
+
+## Stack
+
+| Layer | What you used | Why |
+|-------|---------------|-----|
+| Frontend | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Fast SPA development, utility styling, clear routing |
+| Backend | Node.js + Express 4 (ES modules) | Small, explicit HTTP layer with middleware-based auth |
+| Database | SQLite (development) / PostgreSQL (deployment) via Prisma 6 | Zero-setup relational database locally; provider-portable schema for a managed Postgres deployment |
+| Hosting | Pending (planned: Render API + static/Vercel frontend + managed Postgres) | Free tiers; to be verified, not assumed |
+
+## Goal checklist
+
+| # | Goal | Status | Notes |
+|---|------|--------|-------|
+| 1 | Accounts and roles | Done | JWT auth, bcrypt, staff/instructor roles enforced server-side; 17 tests |
+| 2 | Classes | Not started | |
+| 3 | Sessions inside classes | Not started | |
+| 4 | Booking lifecycle and business rules | Not started | |
+| 5 | Co-instructors | Not started | |
+| 6 | Finding bookings | Not started | |
+| 7 | Recurring schedule generation and CSV export | Not started | |
+| 8 | Dashboard and analytics | Not started | |
+| 9 | Immutable booking history | Not started | |
+| 10 | Expiring membership alerts | Not started | |
+
+## How much time did you actually spend?
+
+Phase 0 + Goal 1: approximately one hour of wall-clock work measured from the
+first scaffold file to the end of the milestone. The full brief budget is 12
+hours; actuals will be added as the build continues.
+
+## What would you do next, with another 12 hours?
+
+Complete the remaining mandatory goals first, then harden: refresh-token
+rotation, Postgres row-lock verification under real concurrent load, and a
+password-reset flow with a transactional email provider.
+
+## What are you least happy with in this codebase, and why?
+
+The JWT-in-localStorage decision (XSS exposure) and the lack of database-level
+enforcement for append-only booking history. Both are documented trade-offs
+rather than oversights, but they are the first things I would change for a
+production system.

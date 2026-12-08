@@ -1,0 +1,82 @@
+# AI prompts
+
+This project was built in an AI-assisted session (DeepSeek V4.1 Flash Free in
+OpenCode). The full initial brief is in the conversation transcript; the key
+constraints are quoted below rather than retyped from memory. Entries are added
+in chronological order and grouped by objective.
+
+## Phase 0 — inspect, choose a stack, scaffold, implement Goal 1
+
+### Prompt
+
+The user supplied one long instruction message. Verbatim excerpts that shaped
+the work:
+
+> "You must complete them in the exact order in which they appear." …
+> "Never start two goals in the same execution." …
+> "You may create database structures or shared utilities needed for future
+> goals, but do not implement their business functionality before their
+> designated goal." …
+> "First complete PROJECT SETUP (Phase 0). Then implement Goal 1. Test Goal 1
+> thoroughly. Fix all issues related to Goal 1. Update the relevant
+> documentation. Make a meaningful Git commit." …
+> "If PostgreSQL is not readily available, select an alternative relational
+> database that supports transactions and appropriate locking." …
+> "Test that an instructor cannot access staff-only endpoints even through
+> direct API requests." …
+> "Never fabricate test results." …
+> "STOP AFTER GOAL 1 AND WAIT FOR MY NEXT COMMAND."
+
+The preferred stack in the prompt was React + Vite + Tailwind, Express,
+PostgreSQL, Prisma, JWT, bcrypt/Argon2, Axios and React Router. I kept that stack
+except the database, because inspection found no PostgreSQL server and no
+running Docker daemon.
+
+### What I got
+
+- A full Prisma schema covering all ten goals' entities (users, rooms, classes,
+  sessions, co-instructors, members, bookings, booking events, alert dismissals).
+- Express app with env validation, security middleware, a consistent error
+  envelope, JWT auth, bcrypt hashing, staff-only account endpoints, seeding, and
+  a Vitest/Supertest suite.
+- React shell with a role-aware sidebar, login page, dashboard placeholder,
+  staff account management screen, toasts, loading/empty/error states and
+  protected routes.
+
+### What I corrected
+
+1. **Prisma rejected the provider environment variable.** The first schema used
+   `provider = env("DATABASE_PROVIDER")` to target SQLite and Postgres from one
+   file. `prisma db push` failed with `P1012: A datasource must not use the
+   env() function in the provider argument.` I changed the canonical schema to a
+   literal SQLite provider and added a script that generates
+   `schema.postgres.prisma` by swapping that one line for deployment. This is
+   recorded as a reversed decision in `docs/decisions.md`.
+2. **The dev server died after 30 seconds.** I started `npm run dev` as a
+   background shell with a 30-second timeout; the harness terminated it and the
+   browser saw a 502 from Vite's proxy. Restarting it with no timeout fixed the
+   environment; no application code was at fault.
+3. **A placeholder in `RoleGuard` returned an empty `<Link>` for signed-out
+   users.** I replaced it with `<Navigate to="/login" replace />` so a
+   signed-out user cannot be left on a blank route.
+4. **Unused icon import in the login page.** Removed before the production build
+   to keep the build output clean.
+5. **Browser accessibility snapshots came back truncated.** Rather than assume
+   the page was broken, I inspected the DOM with `evaluate` (2 inputs, 3 buttons,
+   912px viewport), took screenshots, and exercised the flow through DOM events.
+   The UI was correct; this was a browser-tool limitation, not an app bug.
+
+## Goal 1 verification prompts used internally
+
+These were the checklists I applied while testing, derived directly from the
+brief:
+
+- "Instructor cannot access staff-only endpoints even through direct API
+  requests." → tested both with Supertest and with a live HTTP request using a
+  real instructor token; both returned `403 FORBIDDEN`.
+- "Test both successful and unsuccessful scenarios." → 17 backend tests covering
+  valid login, wrong password, unknown email, malformed input, missing/tampered
+  tokens, deleted user, duplicate email, invalid role escalation, short password,
+  stale role claim, and the happy path.
+
+No separate prompt was issued for Goals 2–10 yet.

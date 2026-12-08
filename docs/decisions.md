@@ -1,0 +1,110 @@
+# Decisions
+
+> Real decisions made while building this project. Each entry is updated if the
+> decision changes.
+
+## Decision 1 — SQLite locally, generated PostgreSQL schema for deployment
+
+- **Chose:** SQLite for local development and tests, with a single canonical
+  Prisma schema. A small script (`server/scripts/prepare-postgres-schema.mjs`)
+  copies the schema and swaps the datasource provider to PostgreSQL for
+  deployment.
+- **Rejected:** Running PostgreSQL locally through Docker Desktop or a full
+  PostgreSQL install.
+- **Why:** The machine had neither a running Docker daemon nor a PostgreSQL
+  server, and installing one was unnecessary risk against a one-day deadline.
+  SQLite needs no service, supports the transactions and foreign keys this app
+  needs, and the schema is deliberately portable. SQLite's single-writer model
+  is acceptable for a demo and is documented as the first thing that would break
+  at 100x traffic (`docs/schema.md`).
+- **Later reversed:** My first schema used
+  `provider = env("DATABASE_PROVIDER")` so one file could target both databases.
+  Prisma rejects `env()` in the provider argument (`P1012`). I reversed to a
+  literal SQLite provider plus the generated Postgres variant, which keeps the
+  models single-source even though the datasource line is duplicated. I also
+  switched from `prisma migrate` to `prisma db push` for the same portability
+  reason; migration SQL generated for SQLite would not apply to Postgres.
+
+## Decision 2 — Denormalised `Session.bookedCount` as the capacity guard
+
+- **Chose:** Store a seat-holding count on each session and reserve a seat with a
+  conditional atomic update (`UPDATE ... SET bookedCount = bookedCount + 1
+  WHERE id = ? AND bookedCount < capacity`), inside the same transaction that
+  creates the booking.
+- **Rejected:** `SELECT ... FOR UPDATE` row locking, serialisable transactions,
+  or counting bookings with `COUNT(*)` before inserting.
+- **Why:** The booking requirement is explicitly about two people taking the
+  last seat at once. A count-then-insert is a classic race. `SELECT FOR UPDATE`
+  is the textbook Postgres answer but does not exist in SQLite, which would make
+  local and production behave differently. The conditional counter is atomic on
+  both databases, is easy to explain, and makes the capacity rule live in the
+  database write rather than in JavaScript timing. The trade-off is a derived
+  value that must be maintained transactionally; it can be recomputed from
+  bookings if it ever drifts.
+- **Status:** Schema field and design in place during Phase 0; the booking
+  service using it is implemented in Goal 4.
+
+## Decision 3 — JWT in an Authorization header stored in localStorage
+
+- **Chose:** The API returns a signed JWT in the login response; the SPA stores
+  it in `localStorage` and Axios sends `Authorization: Bearer <token>`.
+- **Rejected:** An httpOnly `Set-Cookie` session cookie.
+- **Why:** The deployment plan puts the SPA and API on different hosts (Vercel
+  and Render), so cookies would require `SameSite=None; Secure`, precise CORS
+  credential settings and CSRF protection. The bearer-token approach is simpler
+  to get right within the deadline and works identically in local development
+  and deployment. The cost is XSS exposure: any script injection can read the
+  token. React escapes rendered text, the app does not inject HTML, and Helmet
+  sets API headers, but a production hardening pass would move to httpOnly
+  cookies with CSRF protection or short-lived access tokens with refresh
+  rotation.
+- **Revisit trigger:** any user-supplied rich HTML, or a security review that
+  treats XSS as likely rather than hypothetical.
+
+## Decision 4 — bcryptjs instead of native bcrypt or Argon2
+
+- **Chose:** `bcryptjs` with cost factor 12.
+- **Rejected:** Native `bcrypt` (node-gyp build) and Argon2 (native addon).
+- **Why:** Both satisfy the requirement, but native modules are a common source
+  of install failures on Windows and on hosts with different Node ABI versions.
+  The deadline leaves no room for a deployment blocked on a compiler. bcryptjs
+  is pure JavaScript, is widely used, and cost 12 is a reasonable work factor.
+  The password module is isolated so switching to Argon2id later is a one-file
+  change plus a rehash-on-login migration.
+
+## Decision 5 — JavaScript on both sides with Zod at the boundaries
+
+- **Chose:** ES-module JavaScript for the Express API and JSX for React, with Zod
+  schemas validating every request body and query.
+- **Rejected:** TypeScript with a compile step.
+- **Why:** This is a solo, one-day build. TypeScript would improve refactoring
+  safety on a long-lived codebase, but here it would spend time on build
+  configuration and type gymnastics rather than the ten functional goals.
+  Runtime validation is what protects the API regardless of types. The trade-off
+  is that response shapes are not statically checked; the service layer is kept
+  small and each controller returns one explicit shape to limit the risk. If the
+  project continued, adding TypeScript would be the first structural change.
+
+## Decision 6 — Reload the user and role from the database on every request
+
+- **Chose:** `requireAuth` verifies the JWT signature and then fetches the user
+  by id before authorising.
+- **Rejected:** Trusting the `role` claim inside the token for the token's whole
+  lifetime.
+- **Why:** A token minted before a role change or account deletion would
+  otherwise keep its old privileges until expiry. The extra primary-key lookup
+  is cheap and makes revocation-on-role-change immediate. A test covers the case
+  of an instructor being promoted in the database while holding an old token.
+  The stateless JWT still cannot be revoked on logout; that is the separate
+  trade-off above.
+
+## Decision 7 — One API client, Context for session state, no Redux
+
+- **Chose:** A single Axios instance with request/response interceptors, plus
+  small React contexts for auth and toasts.
+- **Rejected:** Redux Toolkit, React Query, or per-page fetch wrappers.
+- **Why:** Authentication is the only truly global state at this stage, and the
+  data is page-scoped. Context plus a shared client keeps the dependency graph
+  small and makes the request path obvious to a reviewer. React Query would
+  become attractive once booking lists and dashboards add caching and
+  invalidation; it was not needed for this milestone.
