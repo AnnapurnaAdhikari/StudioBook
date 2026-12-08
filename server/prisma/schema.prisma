@@ -1,0 +1,172 @@
+// Studio Booking — database schema
+// The schema is written to be portable between SQLite (local development) and
+// PostgreSQL (deployment). See docs/decisions.md for why strings are used
+// instead of database enums.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Prisma does not allow env() for the provider. Local development uses SQLite.
+// For Postgres deployment, scripts/prepare-postgres-schema.mjs copies this file
+// and swaps the provider, so the model definitions stay single-source.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String // STAFF | INSTRUCTOR
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  primarySessions  Session[]            @relation("PrimaryInstructor")
+  coTaughtSessions SessionInstructor[]
+  bookingEvents    BookingEvent[]
+  alertDismissals  MembershipAlertDismissal[]
+}
+
+model Room {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  archived Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions Session[]
+}
+
+model Class {
+  id              String   @id @default(cuid())
+  title           String
+  description     String
+  discipline      String
+  defaultDuration Int // minutes
+  defaultCapacity Int
+  archived        Boolean  @default(false)
+  archivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sessions Session[]
+
+  @@index([archived])
+}
+
+model Session {
+  id                  String   @id @default(cuid())
+  classId             String
+  roomId              String
+  primaryInstructorId String
+  date                DateTime // date-only value at 00:00 UTC
+  startTime           String // "HH:mm" wall-clock time in the studio's timezone
+  duration            Int // minutes
+  capacity            Int
+  // Denormalised count of bookings in BOOKED/ATTENDED/NO_SHOW state.
+  // It is the atomic capacity counter used when booking a seat. See schema.md.
+  bookedCount         Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  class             Class               @relation(fields: [classId], references: [id])
+  room              Room                @relation(fields: [roomId], references: [id])
+  primaryInstructor User                @relation("PrimaryInstructor", fields: [primaryInstructorId], references: [id])
+  coInstructors     SessionInstructor[]
+  bookings          Booking[]
+
+  @@index([classId])
+  @@index([date])
+  @@index([primaryInstructorId])
+  @@index([roomId])
+}
+
+// Many-to-many junction for co-instructors. The primary instructor is stored
+// on Session itself, and is explicitly excluded from this table by the service.
+model SessionInstructor {
+  id           String   @id @default(cuid())
+  sessionId    String
+  instructorId String
+  createdAt    DateTime @default(now())
+
+  session    Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  instructor User    @relation(fields: [instructorId], references: [id])
+
+  @@unique([sessionId, instructorId])
+  @@index([instructorId])
+}
+
+model Member {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  membershipExpiry DateTime // date-only value at 00:00 UTC
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  bookings        Booking[]
+  alertDismissals MembershipAlertDismissal[]
+
+  @@index([membershipExpiry])
+}
+
+model Booking {
+  id        String   @id @default(cuid())
+  memberId  String
+  sessionId String
+  status    String // BOOKED | WAITLISTED | CANCELLED | ATTENDED | NO_SHOW
+  // Emulates a partial unique index: 1 while the booking is active, NULL once
+  // it is cancelled or settled. Multiple NULL rows may coexist because SQL
+  // unique indexes treat NULLs as distinct.
+  activeSlot Int?
+  bookedAt   DateTime  @default(now())
+  cancelledAt DateTime?
+  settledAt   DateTime?
+
+  member  Member  @relation(fields: [memberId], references: [id])
+  session Session @relation(fields: [sessionId], references: [id])
+  events  BookingEvent[]
+
+  @@unique([memberId, sessionId, activeSlot])
+  @@index([sessionId, status])
+  @@index([memberId])
+  @@index([bookedAt])
+  @@index([activeSlot])
+}
+
+// Append-only timeline. No update or delete endpoints exist for this table.
+model BookingEvent {
+  id         String   @id @default(cuid())
+  bookingId  String
+  type       String // CREATED | STATUS_CHANGED | NOTE
+  fromStatus String?
+  toStatus   String?
+  actorId    String?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  actor   User?   @relation(fields: [actorId], references: [id])
+
+  @@index([bookingId, createdAt])
+}
+
+// Dismissal is tied to the specific expiry date that was seen. Changing the
+// member's expiry date makes the old dismissal irrelevant, so the alert can
+// reappear when the new date comes within seven days.
+model MembershipAlertDismissal {
+  id           String   @id @default(cuid())
+  memberId     String
+  expiryDate   DateTime // the membershipExpiry value that was dismissed
+  dismissedById String
+  dismissedAt  DateTime @default(now())
+
+  member      Member @relation(fields: [memberId], references: [id])
+  dismissedBy User   @relation(fields: [dismissedById], references: [id])
+
+  @@unique([memberId, expiryDate])
+}
