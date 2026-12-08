@@ -23,10 +23,14 @@ const sessionInclude = {
   },
   room: { select: { id: true, name: true } },
   primaryInstructor: { select: { id: true, name: true, email: true, role: true } },
+  bookings: { select: { status: true } },
   _count: { select: { bookings: true } },
 };
 
 function serializeSession(row) {
+  const statuses = row.bookings?.map((booking) => booking.status) ?? [];
+  const countStatus = (status) => statuses.filter((value) => value === status).length;
+
   return {
     id: row.id,
     classId: row.classId,
@@ -37,6 +41,10 @@ function serializeSession(row) {
     duration: row.duration,
     capacity: row.capacity,
     bookedCount: row.bookedCount,
+    waitlistCount: countStatus('WAITLISTED'),
+    attendedCount: countStatus('ATTENDED'),
+    noShowCount: countStatus('NO_SHOW'),
+    cancelledCount: countStatus('CANCELLED'),
     bookingCount: row._count?.bookings ?? 0,
     class: row.class,
     room: row.room,
@@ -216,6 +224,15 @@ export async function updateSession(id, data) {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.session.findUnique({ where: { id } });
     if (!existing) throw notFound('Session not found');
+
+    if (data.capacity !== undefined && data.capacity < existing.bookedCount) {
+      throw new HttpError(
+        409,
+        `Capacity cannot be lower than the ${existing.bookedCount} seat(s) already booked.`,
+        'CAPACITY_BELOW_BOOKINGS',
+        { bookedCount: existing.bookedCount },
+      );
+    }
 
     const date = data.date ? parseDateOnly(data.date) : existing.date;
     const startTime = data.startTime ?? existing.startTime;

@@ -72,6 +72,17 @@ const demoClasses = [
 
 const demoRooms = ['Studio A', 'Studio B', 'Studio C'];
 
+// Memberships are dated relative to the seed run. One member is deliberately
+// expired so the booking rejection rule is easy to demonstrate.
+const demoMembers = [
+  { name: 'Priya Shah', email: 'priya.shah@example.test', expiryOffset: 45 },
+  { name: 'Jonas Weber', email: 'jonas.weber@example.test', expiryOffset: 12 },
+  { name: 'Amara Okafor', email: 'amara.okafor@example.test', expiryOffset: 90 },
+  { name: 'Luis Romero', email: 'luis.romero@example.test', expiryOffset: 3 },
+  { name: 'Hannah Kim', email: 'hannah.kim@example.test', expiryOffset: 180 },
+  { name: 'Owen Clarke', email: 'owen.clarke@example.test', expiryOffset: -5 },
+];
+
 // Dates are relative to the day the seed runs so the demo always has an
 // upcoming week of sessions. Times are studio wall-clock time (UTC).
 const demoSessionPlan = [
@@ -182,6 +193,76 @@ async function main() {
     );
   }
   if (demoSessionPlan.length === 0) console.log('  none');
+
+  console.log('\nMembers:');
+  const todayForMembers = toDateOnly(new Date());
+  for (const demo of demoMembers) {
+    const membershipExpiry = addDays(todayForMembers, demo.expiryOffset);
+    const member = await prisma.member.upsert({
+      where: { email: demo.email },
+      update: { name: demo.name, membershipExpiry },
+      create: {
+        name: demo.name,
+        email: demo.email,
+        membershipExpiry,
+      },
+    });
+    console.log(
+      `  ${demo.name.padEnd(16)} expires ${membershipExpiry.toISOString().slice(0, 10)}`,
+    );
+    demo.id = member.id;
+  }
+
+  // Seed a few bookings on the first upcoming session so the booking screen has
+  // content immediately. Capacity stays consistent: only BOOKED rows count.
+  const firstDemoSession = demoSessionPlan[0];
+  const firstDate = addDays(todayForMembers, firstDemoSession.dayOffset);
+  const firstSession = await prisma.session.findFirst({
+    where: {
+      classId: classIds[firstDemoSession.title],
+      date: firstDate,
+      startTime: firstDemoSession.startTime,
+    },
+  });
+
+  if (firstSession) {
+    const bookableMembers = demoMembers.slice(0, 4);
+    for (const demo of bookableMembers) {
+      const existing = await prisma.booking.findFirst({
+        where: {
+          memberId: demo.id,
+          sessionId: firstSession.id,
+          status: { in: ['BOOKED', 'WAITLISTED'] },
+        },
+      });
+      if (existing) continue;
+
+      const booking = await prisma.booking.create({
+        data: {
+          memberId: demo.id,
+          sessionId: firstSession.id,
+          status: 'BOOKED',
+          activeSlot: 1,
+        },
+      });
+      await prisma.bookingEvent.create({
+        data: {
+          bookingId: booking.id,
+          type: 'CREATED',
+          toStatus: 'BOOKED',
+        },
+      });
+    }
+
+    const booked = await prisma.booking.count({
+      where: { sessionId: firstSession.id, status: 'BOOKED' },
+    });
+    await prisma.session.update({
+      where: { id: firstSession.id },
+      data: { bookedCount: booked },
+    });
+    console.log(`\nBookings: ${booked} booked onto ${firstDemoSession.title} (${firstDate.toISOString().slice(0, 10)} ${firstDemoSession.startTime})`);
+  }
 
   console.log('\nSeed complete. Demo passwords:');
   console.log('  staff@studio.test      StudioStaff123!');
