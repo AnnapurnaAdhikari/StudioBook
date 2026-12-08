@@ -4,6 +4,7 @@ import ProtectedRoute, { PublicOnlyRoute } from './components/ProtectedRoute.jsx
 import { RequireRole } from './components/RoleGuard.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import ClassesPage from './pages/ClassesPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
@@ -27,6 +28,14 @@ export default function App() {
         }
       >
         <Route path="/" element={<DashboardPage />} />
+        <Route
+          path="/classes"
+          element={
+            <RequireRole roles={['STAFF']}>
+              <ClassesPage />
+            </RequireRole>
+          }
+        />
         <Route
           path="/team"
           element={
