@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–3. Later sections will be filled in as those goals happen.
+> Goals 1–4. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -49,6 +49,7 @@ booking rules over polish.
 | Goal 1 — auth and roles | 60–75 min | ~35 min including tests and docs | Included the frontend shell reused by all later goals |
 | Goal 2 — classes | 45–60 min | ~30 min including tests, UI and docs | Service, routes, 11 tests, list/create/edit/archive/restore UI, seeded demo classes |
 | Goal 3 — rooms and sessions | 60–75 min | ~35 min including tests, UI and docs | Two services, 15 tests, class detail and rooms screens, seeded week of sessions; conflict detection was the main design work |
+| Goal 4 — bookings | 90–120 min | ~75 min including tests, UI and docs | Members and booking services, 18 tests including simultaneous booking, session-scoped booking modal, seeded members and demo bookings |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -60,8 +61,11 @@ brief; they are out of scope until all ten goals and deployment are done.
 
 ## Risks to watch
 
-- Goal 4 is the highest-risk piece: concurrency and status transitions. Time
-  reserved for deliberate testing of simultaneous bookings and FIFO promotion.
+- Goal 4's concurrency risk is now covered: a conditional `bookedCount`
+  increment makes overbooking impossible, and the test suite books ten members
+  into three seats simultaneously. Remaining booking risks are edge cases
+  (waitlist rows on past sessions, editing a session's capacity downward) and
+  are handled or documented in Decisions 2 and 13.
 - Schedule overlap checks are check-then-write; covered by Decision 11 and tested
   sequentially. A real concurrency spike would need a database exclusion
   constraint.

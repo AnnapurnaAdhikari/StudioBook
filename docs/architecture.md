@@ -1,13 +1,13 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 (project setup) and Goals 1–3 (accounts, classes and sessions).
+> Phase 0 and Goals 1–4 (accounts, classes, sessions and bookings).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms and session scheduling. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, members and the booking screen. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -39,6 +39,8 @@ covered by an automated test.
 | Classes | Complete | Create, view, edit, archive, restore; archived classes filtered out by default |
 | Rooms | Complete | Staff-managed list of physical spaces used when scheduling |
 | Sessions | Complete | Date, time, room, primary instructor, duration and capacity with class defaults and per-session overrides; conflict detection |
+| Members | Complete | Name, email and membership expiry; staff-only directory and editing |
+| Bookings | Complete | Booked vs Waitlisted by atomic capacity, expiry rejection, cancellation with FIFO promotion, attendance settlement |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -108,6 +110,39 @@ covered by an automated test.
    both rendered as UTC. This keeps the displayed calendar date stable for
    every viewer rather than shifting with browser time zones.
 
+## Request path: booking a member into a session
+
+1. Staff open a class detail page and press **Bookings** on one session. The
+   modal loads the session, its bookings and the member directory in parallel:
+   `GET /api/sessions/:id`, `GET /api/bookings?sessionId=…`, `GET /api/members`.
+   All three endpoints are staff-only at the API, not just in the UI.
+2. Booking posts `{ memberId, sessionId }` to `POST /api/bookings`. Zod rejects
+   unknown fields, so a client cannot choose `status` directly.
+3. The service opens a transaction. It reloads the session and member, refuses
+   an expired membership with `409 MEMBERSHIP_EXPIRED`, and refuses a second
+   active booking for the same member/session with `409 ALREADY_BOOKED`.
+   `activeSlot` (1 for active rows, NULL otherwise) backs this with a unique
+   index that works on SQLite and PostgreSQL.
+4. Capacity is reserved with one conditional update:
+   `UPDATE Session SET bookedCount = bookedCount + 1 WHERE id = ? AND bookedCount < capacity`.
+   Exactly one concurrent request can move the counter into the last seat, so
+   overbooking is impossible. A successful reservation creates a `BOOKED`
+   row; a failed one creates a `WAITLISTED` row. Every creation writes a
+   `CREATED` `BookingEvent`.
+5. Cancelling posts to `/api/bookings/:id/cancel`. A `BOOKED` row drops
+   `bookedCount` and promotes the oldest `WAITLISTED` row (ordered by
+   `bookedAt`, then id) in the same transaction; the waitlist row becomes
+   `BOOKED` and `bookedCount` returns to capacity. A `WAITLISTED` row can be
+   cancelled without changing occupancy.
+6. Once the session start has passed, a `BOOKED` row can be settled to
+   `ATTENDED` or `NO_SHOW` via `/api/bookings/:id/settle`. Before the start,
+   settling is refused; cancelling a `BOOKED` seat after the start is refused
+   in favour of settlement. Every transition appends a `STATUS_CHANGED` event
+   with the actor, so history is never overwritten.
+7. The modal disables expired members and members already holding an active
+   booking, but the server repeats every check and returns a readable message
+   for each rejected transition.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -121,6 +156,9 @@ covered by an automated test.
   error envelope. Internal error detail is hidden in production.
 - Schedule validation is server-side and transactional; the UI's disabled
   states and hints are convenience only.
+- Capacity is enforced with a single conditional increment, not a
+  read-then-write check. Membership expiry and status transitions are
+  re-validated inside the booking transaction.
 
 ## What was deliberately not built
 
@@ -136,9 +174,10 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Bookings, co-instructors, search, recurring generation, analytics, booking
-  history and membership alerts are not implemented yet; they arrive in Goals
-  4–10. Their tables already exist (see `docs/schema.md`).
+- Co-instructors, search, recurring generation, analytics, booking history UI
+  and membership alerts are not implemented yet; they arrive in Goals 5–10.
+  Their tables already exist (see `docs/schema.md`). Basic booking events are
+  written now and gain a read API in Goal 9.
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

@@ -79,7 +79,7 @@ brief:
   tokens, deleted user, duplicate email, invalid role escalation, short password,
   stale role claim, and the happy path.
 
-No separate prompt was issued for Goals 4–10 yet.
+No separate prompt has been issued for Goals 5–10 yet.
 
 ## Goal 2 — classes
 
@@ -175,4 +175,67 @@ and no booking functionality (that is Goal 4).
    are read and written in one interactive transaction so a half-validated
    session cannot be committed. Recorded the remaining check-then-write race in
    Decision 11 rather than pretending it is impossible.
+
+## Goal 4 — booking lifecycle and business rules
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 4 only. The governing
+requirement:
+
+> "Each booking is for a member — tracked with a name, an email, and a membership
+> expiry date — attending one class session, and succeeds directly to Booked if
+> the session has capacity remaining or is placed as Waitlisted if the session is
+> full. A member whose membership expiry date has passed cannot create a new
+> booking. A Booked or Waitlisted booking can be marked Cancelled; cancelling a
+> Booked booking automatically promotes the earliest Waitlisted booking on that
+> session to Booked. Once the session's scheduled time has passed, a Booked
+> booking is settled as Attended or No Show. Any other move must be rejected by
+> the server with a message explaining why."
+
+Self-imposed constraints: staff-only members and bookings, atomic capacity with
+the Phase 0 `bookedCount` design, every transition in a transaction with a
+`BookingEvent`, readable rejection messages naming the member and current status,
+and no cross-session booking search (that is Goal 6).
+
+### What I got
+
+- `member.service.js`/controller/routes for staff list, create, view and update,
+  with normalised emails and a friendly duplicate-email `409`.
+- `booking.service.js` for create, list-by-session, cancel and settle. Capacity
+  is reserved with a conditional `updateMany`; waitlist promotion is FIFO by
+  `bookedAt` then id; settlement requires the session start to have passed.
+- 18 backend tests across members, creation, concurrency, cancellation/promotion,
+  settlement, listing and staff-only enforcement. Ten simultaneous bookings into
+  three seats produce exactly three `BOOKED` and seven `WAITLISTED` rows.
+- A Members page with create/edit and expired badges, and a session-scoped
+  Bookings modal on the class detail page with summary counts, member booking,
+  cancellation, promotion feedback, and attendance buttons.
+- Seeded members (including one expired) and four demo bookings on the first
+  upcoming session, with `bookedCount` recomputed from the rows.
+
+### What I corrected
+
+1. **Member creation returned `500`, then the wrong duplicate message.** Zod
+   validated `YYYY-MM-DD`, but Prisma needs a `Date`, so the service now converts
+   the expiry before writing. The first fix relied on catching Prisma `P2002`;
+   that mapping was fixed to pre-check the normalised email so a duplicate always
+   returns `409 MEMBER_EMAIL_IN_USE` with a useful sentence.
+2. **Settlement message read "This booking is attended".** The status label for
+   `ATTENDED` is "attended", which produced an awkward sentence. Inserted
+   "already" so refusals read naturally ("This booking is already attended").
+3. **A duplicate `fetchSession` export broke the production build.** The function
+   already existed in `client/src/api/sessions.js`; the duplicate was removed.
+   The build then passed.
+4. **Browser waits again raced a React refresh.** After booking, the row and
+   summary updated a moment after the await resolved, so the first DOM read
+   looked empty. Re-reading the same dialog showed `5 / 12` and the new row.
+   Two more waits matched helper copy or select options instead of table rows; I
+   switched to reading the modal state directly. The API responses were correct
+   throughout.
+5. **Deliberate test fixture choice:** settlement tests create a session in the
+   past through the API, because the brief only requires settlement after the
+   start. This leaves a documented limitation: bookings can still be created for
+   a past session, and waitlisted rows on past sessions are not auto-expired
+   (Decision 13).
 

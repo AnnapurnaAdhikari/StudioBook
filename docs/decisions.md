@@ -41,8 +41,10 @@
   database write rather than in JavaScript timing. The trade-off is a derived
   value that must be maintained transactionally; it can be recomputed from
   bookings if it ever drifts.
-- **Status:** Schema field and design in place during Phase 0; the booking
-  service using it is implemented in Goal 4.
+- **Status:** Implemented in Goal 4. Every booking, cancellation and settlement
+  maintains the counter in the same transaction as the status change, and tests
+  fire ten simultaneous bookings at a three-seat session to prove exactly three
+  become `BOOKED`.
 
 ## Decision 3 — JWT in an Authorization header stored in localStorage
 
@@ -182,4 +184,42 @@
   instructor-scoped reads arrive with co-instructor support. The class detail
   page is staff-only for the same reason: it is the scheduling surface, not an
   instructor timetable.
+
+## Decision 13 — One explicit booking state machine, enforced server-side
+
+- **Chose:** Five statuses with a small set of allowed moves:
+  - `BOOKED` and `WAITLISTED` are created only by the booking endpoint.
+  - `BOOKED` → `CANCELLED` before the session starts, and
+    `WAITLISTED` → `CANCELLED` any time.
+  - `BOOKED` → `ATTENDED` or `NO_SHOW` only after the session start.
+  - Every other move returns `409 INVALID_TRANSITION` with a sentence naming the
+    current status and why the move is refused.
+- **Rejected:** Letting the client post a target status, or allowing staff to edit
+  a booking row directly.
+- **Why:** The brief says any other move must be rejected with an explanation.
+  Encoding the allowed moves in one service function means the UI, the tests and
+  the API cannot disagree. Settlement after the start is what makes attendance
+  history meaningful, and blocking cancellation after the start avoids a booked
+  seat silently disappearing from the attendance report. Each move appends a
+  `BookingEvent` with the actor, which Goal 9 will expose as a timeline.
+- **Trade-off:** A waitlisted booking on a past session stays waitlisted; there is
+  no automatic cleanup. The brief only defines settlement for `Booked`, and
+  cancelling the waitlist entry remains possible. A production system would
+  expire stale waitlist rows in a scheduled job.
+
+## Decision 14 — Booking, members and settlement are staff surfaces
+
+- **Chose:** `/api/members` and `/api/bookings` require `STAFF`. Booking is
+  performed from a session's row on the class detail page rather than from a
+  standalone "new booking" form.
+- **Rejected:** Member self-service booking, or an instructor-facing booking
+  screen in this milestone.
+- **Why:** The brief describes studio staff managing bookings and attendance;
+  members are records, not authenticated users. Goal 5 adds the instructor's own
+  session list with read-only member names where the instructor teaches, which is
+  narrower than opening the whole member directory. The session-scoped modal also
+  makes capacity and the FIFO waitlist visible in context, and it keeps the first
+  booking UI small enough to test thoroughly.
+- **Trade-off:** Staff cannot yet search bookings across sessions; Goal 6
+  replaces the single-session filter with server-side search, sort and pagination.
 

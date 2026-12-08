@@ -1,8 +1,9 @@
 # Schema
 
-> Living document. This revision covers the schema as created in Phase 0 and the
-> session scheduling rules added in Goal 3. All tables required by the ten goals
-> exist now; the business services that use them are implemented goal by goal.
+> Living document. This revision covers the schema as created in Phase 0, the
+> session scheduling rules added in Goal 3, and the booking lifecycle implemented
+> in Goal 4. All tables required by the ten goals exist now; the business services
+> that use them are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -111,6 +112,12 @@ instructor".
 | `createdAt`, `updatedAt` | TIMESTAMP | |
 
 Index: `membershipExpiry` for the alerts query.
+
+The membership is valid through the expiry date. Booking creation compares
+`membershipExpiry` with the studio's current date, so a member expiring today can
+still book and one expiring yesterday cannot. The member directory is a staff
+surface; instructors get only the member names embedded in their own session
+lists (Goal 5).
 
 ### `Booking`
 
