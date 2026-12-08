@@ -1,7 +1,7 @@
 # Plan
 
-> Living document, updated after each milestone. This revision covers Phase 0,
-> Goal 1 and Goal 2. Later sections will be filled in as those goals happen.
+> Living document, updated after each milestone. This revision covers Phase 0 and
+> Goals 1–3. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -48,6 +48,7 @@ booking rules over polish.
 | Phase 0 — setup and schema | 45–60 min | ~25 min (first scaffold file 23:33 to end of Goal 1 work) | Fewer moving parts than expected because SQLite removed the need to install/run Postgres |
 | Goal 1 — auth and roles | 60–75 min | ~35 min including tests and docs | Included the frontend shell reused by all later goals |
 | Goal 2 — classes | 45–60 min | ~30 min including tests, UI and docs | Service, routes, 11 tests, list/create/edit/archive/restore UI, seeded demo classes |
+| Goal 3 — rooms and sessions | 60–75 min | ~35 min including tests, UI and docs | Two services, 15 tests, class detail and rooms screens, seeded week of sessions; conflict detection was the main design work |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -61,6 +62,9 @@ brief; they are out of scope until all ten goals and deployment are done.
 
 - Goal 4 is the highest-risk piece: concurrency and status transitions. Time
   reserved for deliberate testing of simultaneous bookings and FIFO promotion.
+- Schedule overlap checks are check-then-write; covered by Decision 11 and tested
+  sequentially. A real concurrency spike would need a database exclusion
+  constraint.
 - Goal 9's "immutable" history is enforced in application code because the
   SQLite/Postgres portability choice rules out provider-specific triggers in the
   Prisma schema. This is documented rather than hidden.

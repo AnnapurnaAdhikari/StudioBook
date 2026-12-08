@@ -136,3 +136,50 @@
   a read-only class catalogue for instructors, the authorisation guard changes
   without touching the service.
 
+## Decision 10 — Schedule sessions in studio wall-clock time, not UTC instants
+
+- **Chose:** `Session.date` as a date-only value at 00:00 UTC plus
+  `Session.startTime` as an `"HH:mm"` string. The pair is rendered and compared
+  as studio time (UTC for this project).
+- **Rejected:** A single UTC `DateTime` for the start, or an ISO timestamp with
+  an offset.
+- **Why:** A studio schedule is wall-clock language: "Tuesday at 18:30". Storing
+  an instant and formatting it in the viewer's browser would show a different day
+  or time to a remote staff member or instructor. The pair keeps the calendar
+  stable and makes the CSV and dashboard agree with the printed timetable. The
+  service converts the pair to instants only when comparing intervals or `now`.
+  The limitation is that the studio timezone is fixed and DST is not modelled;
+  that is acceptable for one studio but would need a studio timezone column and a
+  timezone-aware library for a multi-city product.
+
+## Decision 11 — Conflict detection in the service, not a database constraint
+
+- **Chose:** A Prisma interactive transaction that loads sessions in the
+  adjacent dates sharing the room or instructor, compares intervals, and then
+  writes. Exact touching times are allowed; only real overlap is rejected.
+- **Rejected:** A database exclusion constraint (PostgreSQL `EXCLUDE USING gist`
+  on a time range), or no conflict detection at all.
+- **Why:** The portability goal rules out a PostgreSQL-only exclusion constraint,
+  and SQLite has no equivalent. Validating in the service keeps local and
+  production behaviour identical, produces useful error messages naming the
+  clashing room or instructor, and is covered by tests. The trade-off is a
+  check-then-write: two simultaneous requests could both pass the check before
+  either commits. The check runs inside a write transaction, which serialises
+  writers in SQLite and narrows the window in Postgres, and scheduling is a
+  low-concurrency staff action. If this became a real risk, the correct fix is a
+  Postgres exclusion constraint (or an advisory lock per room/instructor), not a
+  more elaborate JavaScript retry.
+
+## Decision 12 — Sessions are staff-only until the instructor view exists
+
+- **Chose:** Require `STAFF` for every `/api/sessions` and `/api/rooms` endpoint
+  in this milestone.
+- **Rejected:** Opening a read-only session list to instructors now.
+- **Why:** Goal 5 defines the instructor rule precisely: only sessions where they
+  are primary or co-instructor, and no write access. Building a temporary
+  "all sessions" instructor view would violate that rule and then have to be
+  replaced. Staff can therefore schedule and edit sessions today, while
+  instructor-scoped reads arrive with co-instructor support. The class detail
+  page is staff-only for the same reason: it is the scheduling surface, not an
+  instructor timetable.
+

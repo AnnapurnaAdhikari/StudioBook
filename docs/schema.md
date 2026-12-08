@@ -1,8 +1,8 @@
 # Schema
 
-> Living document. This revision covers the schema as created in Phase 0. All
-> tables required by the ten goals exist now; the business services that use
-> them are implemented goal by goal.
+> Living document. This revision covers the schema as created in Phase 0 and the
+> session scheduling rules added in Goal 3. All tables required by the ten goals
+> exist now; the business services that use them are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -72,6 +72,19 @@ keeps the schedule stable for every viewer. The service combines them into UTC
 instants when it needs to compare against `now` or detect overlapping intervals.
 The limitation is that the studio timezone is fixed (effectively UTC) and DST is
 not modelled; see `docs/decisions.md`.
+
+**Scheduling semantics.** A session is created with a room and an instructor
+from other tables, a date, an `HH:mm` start time, and a duration and capacity
+that are copied from the class unless explicitly supplied. Those copies are
+snapshots: editing the class defaults later does not rewrite existing sessions,
+which is what a studio expects when a template changes. The database stores no
+overlap constraint. Overlap (same room or same instructor, intersecting
+intervals) is checked in `session.service.js` inside the same interactive
+transaction as the insert/update. Two concurrent requests could both pass the
+check before either writes; a PostgreSQL exclusion constraint on `tstzrange`
+would close that gap, but it is not portable to SQLite. The trade-off is
+recorded in `docs/decisions.md`. Deleting a session is refused once any booking
+row exists, preserving history for Goals 4 and 9.
 
 ### `SessionInstructor` (many-to-many junction)
 
@@ -187,7 +200,10 @@ against, so editing the member to a new later expiry produces a different
 - Booking state machine, membership expiry checks, capacity rules, FIFO
   promotion, settlement-after-start rule.
 - Positive durations/capacities, valid dates and times, non-empty class fields.
-- Instructor/room interval overlap detection for recurring generation.
+- Instructor/room interval overlap detection for session scheduling now and
+  recurring generation in Goal 7.
+- Rejecting sessions in archived classes, unknown rooms, and non-instructor
+  primary instructors.
 - Refusing to delete a session that has bookings.
 - Append-only semantics of `BookingEvent`.
 
@@ -196,9 +212,9 @@ enums and partial indexes would enforce more, but at the cost of two divergent
 schemas. The trade-off is revisited in `docs/decisions.md`.
 
 Archive state is a plain `Class.archived` flag rather than a delete. No database
-constraint stops a session being attached to an archived class (Goal 3 will reject
-that in the session service); the flag only controls which classes queries
-return. Sessions and bookings are never cascaded from it.
+constraint stops a session being attached to an archived class; the session
+service rejects that with `409 CLASS_ARCHIVED`, and the flag only controls which
+classes queries return. Sessions and bookings are never cascaded from it.
 
 ## Deliberate denormalisation
 
@@ -235,3 +251,7 @@ return. Sessions and bookings are never cascaded from it.
 - **Counter hot rows.** A popular session's row is updated by every booking; at
   extreme concurrency this serialises on one row. Sharding counters or using a
   queue would be the next step.
+- **Overlap checks.** Each schedule write loads sessions in a three-day window
+  that share the room or instructor. The existing `date`/`roomId`/`instructor`
+  indexes keep that small for a single studio; at 100x, the check should become a
+  PostgreSQL exclusion constraint rather than an application scan.

@@ -1,15 +1,15 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 (project setup) and Goal 1 (accounts and roles).
+> Phase 0 (project setup) and Goals 1–3 (accounts, classes and sessions).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, and staff account management. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms and session scheduling. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
-| Data access | Prisma 6 | Typed queries, schema management, transactions (used from Goal 4 onward). | Inside the API process |
+| Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
 | Auth | JWT (HS256) + bcrypt (bcryptjs) | Stateless bearer tokens, password hashing. | Token issued and verified by the API |
 
@@ -37,6 +37,8 @@ covered by an automated test.
 |--------|--------|-------|
 | Accounts and roles | Complete | Staff-only account administration; instructor access denied server-side |
 | Classes | Complete | Create, view, edit, archive, restore; archived classes filtered out by default |
+| Rooms | Complete | Staff-managed list of physical spaces used when scheduling |
+| Sessions | Complete | Date, time, room, primary instructor, duration and capacity with class defaults and per-session overrides; conflict detection |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -79,6 +81,33 @@ covered by an automated test.
 5. Restore clears the flag and timestamp. Repeated archive/restore actions
    return `409` with a specific error code (`ALREADY_ARCHIVED` / `NOT_ARCHIVED`).
 
+## Request path: scheduling a session
+
+1. Staff open a class from `/classes`; the detail route `/classes/:id` loads the
+   class, its sessions, rooms and the user list in parallel. Instructors are
+   denied both by the route guard and by the API.
+2. "Schedule session" posts to `POST /api/sessions` with `classId`, `date`
+   (`YYYY-MM-DD`), `startTime` (`HH:mm`), `roomId` and `primaryInstructorId`.
+   `duration` and `capacity` are optional; when omitted the service copies the
+   class defaults, and when supplied Zod enforces 5–480 minutes and 1–1000
+   seats.
+3. The service opens a Prisma interactive transaction. It reloads the class to
+   reject an archived template, verifies that the instructor account has the
+   instructor role and that the room exists and is active, then checks the new
+   interval against every session in the adjacent dates that shares the room or
+   the instructor. Overlap is strict interval intersection, so a 09:00–10:00
+   session and a 10:00–11:00 session do not conflict.
+4. A conflict returns `409 SCHEDULE_CONFLICT` with structured `conflicts` that
+   name the room or instructor and the clashing session. A session that would
+   cross midnight returns `422 INVALID_TIME_RANGE`.
+5. Editing re-runs the same checks but excludes the session being edited, so
+   saving its own values never conflicts with itself. Deleting is refused with
+   `409 SESSION_HAS_BOOKINGS` once any booking row references the session; that
+   protects booking history added in Goal 4.
+6. Times are studio wall-clock time: a date-only value plus an `HH:mm` string,
+   both rendered as UTC. This keeps the displayed calendar date stable for
+   every viewer rather than shifting with browser time zones.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -90,6 +119,8 @@ covered by an automated test.
   token payload.
 - Validation errors and unexpected errors are normalised into a stable JSON
   error envelope. Internal error detail is hidden in production.
+- Schedule validation is server-side and transactional; the UI's disabled
+  states and hints are convenience only.
 
 ## What was deliberately not built
 
@@ -105,6 +136,10 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Session scheduling, bookings, co-instructors, search, recurring generation,
-  analytics, booking history and membership alerts are not implemented yet;
-  they arrive in Goals 3–10. Their tables already exist (see `docs/schema.md`).
+- Bookings, co-instructors, search, recurring generation, analytics, booking
+  history and membership alerts are not implemented yet; they arrive in Goals
+  4–10. Their tables already exist (see `docs/schema.md`).
+- Concurrent scheduling requests could both pass the overlap check before
+  either writes. Studio staffing is a low-concurrency, one-studio workflow, and
+  the check runs inside a write transaction; a database exclusion constraint
+  would be the next hardening step. Recorded in `docs/decisions.md`.
