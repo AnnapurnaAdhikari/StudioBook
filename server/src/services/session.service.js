@@ -152,7 +152,8 @@ export async function assertNoScheduleConflicts({
   }
 }
 
-export async function listSessions({ classId, from, to } = {}) {  const where = {};
+export async function listSessions({ classId, from, to } = {}) {
+  const where = {};
   if (classId) where.classId = classId;
   if (from || to) {
     where.date = {};

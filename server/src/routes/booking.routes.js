@@ -3,6 +3,7 @@ import {
   cancel,
   create,
   index,
+  options,
   settle,
 } from '../controllers/booking.controller.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -16,11 +17,27 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const bookingRouter = Router();
 
-// Goal 5 introduces the instructor-scoped read list (sessions where they teach).
-// For now bookings are managed by staff only; instructors can never mutate them.
-bookingRouter.use(requireAuth, requireRole(ROLES.STAFF));
+// Reading bookings is available to both roles; the service scopes instructors
+// to the sessions they lead or co-teach. Mutations stay staff-only.
+bookingRouter.use(requireAuth);
 
+bookingRouter.get('/options', asyncHandler(options));
 bookingRouter.get('/', asyncHandler(index));
-bookingRouter.post('/', validate(createBookingSchema), asyncHandler(create));
-bookingRouter.post('/:id/cancel', asyncHandler(cancel));
-bookingRouter.post('/:id/settle', validate(settleBookingSchema), asyncHandler(settle));
+
+bookingRouter.post(
+  '/',
+  requireRole(ROLES.STAFF),
+  validate(createBookingSchema),
+  asyncHandler(create),
+);
+bookingRouter.post(
+  '/:id/cancel',
+  requireRole(ROLES.STAFF),
+  asyncHandler(cancel),
+);
+bookingRouter.post(
+  '/:id/settle',
+  requireRole(ROLES.STAFF),
+  validate(settleBookingSchema),
+  asyncHandler(settle),
+);

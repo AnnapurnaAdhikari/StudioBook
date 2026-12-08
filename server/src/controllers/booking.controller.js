@@ -1,6 +1,7 @@
 import {
   cancelBooking,
   createBooking,
+  listBookingOptions,
   listBookings,
   settleBooking,
 } from '../services/booking.service.js';
@@ -24,8 +25,13 @@ function parseFilter(query) {
 }
 
 export async function index(req, res) {
-  const bookings = await listBookings(parseFilter(req.query));
-  res.json({ bookings });
+  const result = await listBookings(parseFilter(req.query), req.user);
+  res.json(result);
+}
+
+export async function options(req, res) {
+  const result = await listBookingOptions(req.user);
+  res.json(result);
 }
 
 export async function create(req, res) {

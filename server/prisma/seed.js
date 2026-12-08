@@ -107,6 +107,50 @@ const demoSessionPlan = [
   { dayOffset: 7, startTime: '18:00', title: 'Kids Hip Hop', room: 'Studio C', instructor: 'diego@studio.test' },
 ];
 
+const ACTIVE_SEED_STATUSES = ['BOOKED', 'WAITLISTED'];
+
+// Idempotent demo booking. Status changes are recorded as events so the Goal 9
+// history has a believable starting point, while reruns leave existing rows
+// untouched (including their original timestamps).
+async function ensureDemoBooking({ memberId, sessionId, status, bookedAt }) {
+  const existing = await prisma.booking.findFirst({
+    where: { memberId, sessionId },
+  });
+  if (existing) return false;
+
+  const active = ACTIVE_SEED_STATUSES.includes(status);
+  const booking = await prisma.booking.create({
+    data: {
+      memberId,
+      sessionId,
+      status,
+      activeSlot: active ? 1 : null,
+      bookedAt,
+      cancelledAt: status === 'CANCELLED' ? bookedAt : null,
+      settledAt: ['ATTENDED', 'NO_SHOW'].includes(status) ? bookedAt : null,
+    },
+  });
+
+  await prisma.bookingEvent.create({
+    data: {
+      bookingId: booking.id,
+      type: 'CREATED',
+      toStatus: active ? status : 'BOOKED',
+    },
+  });
+  if (!active) {
+    await prisma.bookingEvent.create({
+      data: {
+        bookingId: booking.id,
+        type: 'STATUS_CHANGED',
+        fromStatus: 'BOOKED',
+        toStatus: status,
+      },
+    });
+  }
+  return true;
+}
+
 async function main() {
   for (const demo of demoUsers) {
     const passwordHash = await hashPassword(demo.password);
@@ -213,55 +257,88 @@ async function main() {
     demo.id = member.id;
   }
 
-  // Seed a few bookings on the first upcoming session so the booking screen has
-  // content immediately. Capacity stays consistent: only BOOKED rows count.
-  const firstDemoSession = demoSessionPlan[0];  const firstDate = addDays(todayForMembers, firstDemoSession.dayOffset);
-  const firstSession = await prisma.session.findFirst({
+  // Seed bookings across several classes and statuses so the Goal 6 search
+  // screen has real content on a fresh database. Capacity stays consistent:
+  // only BOOKED rows count, and settled seats are released.
+  const sessionsByPlan = [];
+  for (const demo of demoSessionPlan) {
+    sessionsByPlan.push(
+      await prisma.session.findFirst({
+        where: {
+          classId: classIds[demo.title],
+          date: addDays(todayForMembers, demo.dayOffset),
+          startTime: demo.startTime,
+        },
+      }),
+    );
+  }
+
+  const pastDate = addDays(todayForMembers, -2);
+  let pastSession = await prisma.session.findFirst({
     where: {
-      classId: classIds[firstDemoSession.title],
-      date: firstDate,
-      startTime: firstDemoSession.startTime,
+      classId: classIds['Morning Ballet'],
+      date: pastDate,
+      startTime: '09:00',
     },
   });
+  if (!pastSession) {
+    pastSession = await prisma.session.create({
+      data: {
+        classId: classIds['Morning Ballet'],
+        roomId: roomIds['Studio A'],
+        primaryInstructorId: instructorIds['instructor@studio.test'],
+        date: pastDate,
+        startTime: '09:00',
+        duration: 60,
+        capacity: 12,
+      },
+    });
+  }
 
-  if (firstSession) {
-    const bookableMembers = demoMembers.slice(0, 4);
-    for (const demo of bookableMembers) {
-      const existing = await prisma.booking.findFirst({
-        where: {
-          memberId: demo.id,
-          sessionId: firstSession.id,
-          status: { in: ['BOOKED', 'WAITLISTED'] },
-        },
-      });
-      if (existing) continue;
+  const bookingPlan = [
+    { session: sessionsByPlan[0], memberIndexes: [0, 1, 2, 3], status: 'BOOKED' },
+    { session: sessionsByPlan[1], memberIndexes: [2, 3], status: 'BOOKED' },
+    { session: sessionsByPlan[2], memberIndexes: [0], status: 'BOOKED' },
+    { session: sessionsByPlan[3], memberIndexes: [3], status: 'BOOKED' },
+    { session: sessionsByPlan[0], memberIndexes: [4], status: 'CANCELLED' },
+    { session: pastSession, memberIndexes: [0, 1], status: 'ATTENDED' },
+    { session: pastSession, memberIndexes: [2], status: 'NO_SHOW' },
+  ];
 
-      const booking = await prisma.booking.create({
-        data: {
-          memberId: demo.id,
-          sessionId: firstSession.id,
-          status: 'BOOKED',
-          activeSlot: 1,
-        },
+  const baseTime = Date.now();
+  let bookingOrder = 0;
+  let createdBookings = 0;
+  for (const entry of bookingPlan) {
+    if (!entry.session) continue;
+    for (const memberIndex of entry.memberIndexes) {
+      bookingOrder += 1;
+      const member = demoMembers[memberIndex];
+      if (!member) continue;
+      const created = await ensureDemoBooking({
+        memberId: member.id,
+        sessionId: entry.session.id,
+        status: entry.status,
+        bookedAt: new Date(baseTime - (bookingPlan.length * 4 - bookingOrder) * 60 * 1000),
       });
-      await prisma.bookingEvent.create({
-        data: {
-          bookingId: booking.id,
-          type: 'CREATED',
-          toStatus: 'BOOKED',
-        },
-      });
+      if (created) createdBookings += 1;
     }
+  }
 
+  const touchedSessionIds = [
+    ...new Set(bookingPlan.map((entry) => entry.session?.id).filter(Boolean)),
+  ];
+  for (const sessionId of touchedSessionIds) {
     const booked = await prisma.booking.count({
-      where: { sessionId: firstSession.id, status: 'BOOKED' },
+      where: { sessionId, status: 'BOOKED' },
     });
     await prisma.session.update({
-      where: { id: firstSession.id },
+      where: { id: sessionId },
       data: { bookedCount: booked },
     });
-    console.log(`\nBookings: ${booked} booked onto ${firstDemoSession.title} (${firstDate.toISOString().slice(0, 10)} ${firstDemoSession.startTime})`);
   }
+  console.log(
+    `\nBookings: ${createdBookings} created across ${touchedSessionIds.length} sessions (existing bookings kept)`,
+  );
 
   // Give the instructor timetable a co-taught example out of the box.
   console.log('\nCo-instructors:');

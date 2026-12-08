@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { ROLES } from '../constants.js';
 import { HttpError, notFound } from '../utils/httpError.js';
 import { combineDateAndTime, formatDateOnly, toDateOnly } from '../utils/dates.js';
 import { isUniqueConstraintError } from '../utils/prismaErrors.js';
@@ -59,18 +60,168 @@ async function recordEvent(tx, { bookingId, type, fromStatus, toStatus, actorId 
   });
 }
 
-// Safe to call outside a transaction too; it only reads the session.
-export async function listBookings({ sessionId }) {
-  const session = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!session) throw notFound('Session not found');
+// Booking visibility mirrors session visibility: staff see everything, while an
+// instructor sees only sessions they lead or co-teach. The id always comes from
+// the verified token, never from the query string.
+function viewerSessionScope(user) {
+  if (!user || user.role === ROLES.STAFF) return {};
+  if (user.role === ROLES.INSTRUCTOR) {
+    return {
+      OR: [
+        { primaryInstructorId: user.id },
+        { coInstructors: { some: { instructorId: user.id } } },
+      ],
+    };
+  }
+  // No valid token can carry another role, but fail closed if one ever does.
+  return { id: '__no_visible_session__' };
+}
 
-  const bookings = await prisma.booking.findMany({
-    where: { sessionId },
+// SQLite's LIKE is case-insensitive for ASCII, while PostgreSQL needs the
+// explicit mode flag. Prisma rejects `mode` on SQLite, so it is only added for
+// the deployment provider.
+const INSENSITIVE_MODE =
+  process.env.DATABASE_PROVIDER === 'postgresql'
+    ? { mode: 'insensitive' }
+    : {};
+
+function containsSearch(value) {
+  return { contains: value, ...INSENSITIVE_MODE };
+}
+
+// Sorting is applied on the server. `bookedAt` and `id` tie-breakers keep the
+// order deterministic so pagination cannot repeat or skip rows.
+function bookingOrderBy(sort, direction) {
+  if (sort === 'status') {
+    return [{ status: direction }, { bookedAt: 'asc' }, { id: 'asc' }];
+  }
+  if (sort === 'session') {
+    // Prisma accepts one field per relation-order object, so date and start
+    // time are separate entries.
+    return [
+      { session: { date: direction } },
+      { session: { startTime: direction } },
+      { bookedAt: 'asc' },
+      { id: 'asc' },
+    ];
+  }
+  return [{ bookedAt: direction }, { id: 'asc' }];
+}
+
+function viewerSessionWhere(filters, user) {
+  const sessionWhere = { ...viewerSessionScope(user) };
+  if (filters.classId) sessionWhere.classId = filters.classId;
+  if (filters.sessionId) sessionWhere.id = filters.sessionId;
+  return sessionWhere;
+}
+
+// Goal 6: one server-side list across every session the viewer can see. Search,
+// filters, sorting and pagination all happen in the database; the browser only
+// renders the page it receives.
+export async function listBookings(filters, user) {
+  const {
+    search,
+    classId,
+    sessionId,
+    status,
+    sort,
+    direction,
+    page,
+    pageSize,
+  } = filters;
+
+  // Preserve the earlier single-session contract for staff while instructors
+  // simply get an empty page for a session they cannot see (no existence leak).
+  if (sessionId && user.role === ROLES.STAFF) {
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      select: { id: true },
+    });
+    if (!session) throw notFound('Session not found');
+  }
+
+  const where = { session: viewerSessionWhere({ classId, sessionId }, user) };
+  if (status) where.status = status;
+  if (search) {
+    where.OR = [
+      { member: { name: containsSearch(search) } },
+      { member: { email: containsSearch(search) } },
+    ];
+  }
+
+  const total = await prisma.booking.count({ where });
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  // Clamp out-of-range pages to the last page instead of returning a confusing
+  // "page 9 of 2" response.
+  const effectivePage = Math.min(page, totalPages);
+
+  const rows = await prisma.booking.findMany({
+    where,
     include: bookingInclude,
-    orderBy: [{ bookedAt: 'asc' }, { id: 'asc' }],
+    orderBy: bookingOrderBy(sort, direction),
+    skip: (effectivePage - 1) * pageSize,
+    take: pageSize,
   });
 
-  return bookings.map(serializeBooking);
+  return {
+    bookings: rows.map(serializeBooking),
+    pagination: {
+      page: effectivePage,
+      pageSize,
+      total,
+      totalPages,
+      hasNextPage: effectivePage < totalPages,
+      hasPreviousPage: effectivePage > 1,
+    },
+    filters: {
+      search: search ?? null,
+      classId: classId ?? null,
+      sessionId: sessionId ?? null,
+      status: status ?? null,
+      sort,
+      direction,
+    },
+  };
+}
+
+// Filter choices are scoped the same way as the list, so an instructor cannot
+// discover another instructor's classes or sessions from the dropdowns.
+export async function listBookingOptions(user) {
+  const sessions = await prisma.session.findMany({
+    where: viewerSessionScope(user),
+    select: {
+      id: true,
+      classId: true,
+      date: true,
+      startTime: true,
+      class: { select: { id: true, title: true, archived: true } },
+      room: { select: { name: true } },
+    },
+    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+  });
+
+  const classesById = new Map();
+  for (const session of sessions) {
+    classesById.set(session.class.id, {
+      id: session.class.id,
+      title: session.class.title,
+      archived: session.class.archived,
+    });
+  }
+
+  return {
+    classes: [...classesById.values()].sort((a, b) =>
+      a.title.localeCompare(b.title),
+    ),
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      classId: session.classId,
+      classTitle: session.class.title,
+      date: session.date,
+      startTime: session.startTime,
+      room: session.room.name,
+    })),
+  };
 }
 
 export async function createBooking({ memberId, sessionId }, actor) {
