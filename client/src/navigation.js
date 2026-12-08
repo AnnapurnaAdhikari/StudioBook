@@ -1,0 +1,26 @@
+import { LayoutDashboard, Users } from 'lucide-react';
+
+// Navigation grows as modules are implemented. Items carry the roles allowed to
+// see them; the backend still enforces every permission independently.
+export const navItems = [
+  {
+    to: '/',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    end: true,
+    roles: ['STAFF', 'INSTRUCTOR'],
+  },
+  {
+    to: '/team',
+    label: 'Team & accounts',
+    icon: Users,
+    roles: ['STAFF'],
+  },
+];
+
+export function titleForPath(pathname) {
+  const match = [...navItems]
+    .sort((a, b) => b.to.length - a.to.length)
+    .find((item) => (item.end ? pathname === item.to : pathname.startsWith(item.to)));
+  return match?.label || 'Studio North';
+}
