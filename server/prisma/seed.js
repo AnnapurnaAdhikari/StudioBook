@@ -215,8 +215,7 @@ async function main() {
 
   // Seed a few bookings on the first upcoming session so the booking screen has
   // content immediately. Capacity stays consistent: only BOOKED rows count.
-  const firstDemoSession = demoSessionPlan[0];
-  const firstDate = addDays(todayForMembers, firstDemoSession.dayOffset);
+  const firstDemoSession = demoSessionPlan[0];  const firstDate = addDays(todayForMembers, firstDemoSession.dayOffset);
   const firstSession = await prisma.session.findFirst({
     where: {
       classId: classIds[firstDemoSession.title],
@@ -262,6 +261,37 @@ async function main() {
       data: { bookedCount: booked },
     });
     console.log(`\nBookings: ${booked} booked onto ${firstDemoSession.title} (${firstDate.toISOString().slice(0, 10)} ${firstDemoSession.startTime})`);
+  }
+
+  // Give the instructor timetable a co-taught example out of the box.
+  console.log('\nCo-instructors:');
+  const coTeachingPlan = [
+    { plan: demoSessionPlan[0], email: 'priya@studio.test' },
+    { plan: demoSessionPlan[1], email: 'diego@studio.test' },
+  ];
+  for (const entry of coTeachingPlan) {
+    if (!entry.plan) continue;
+    const date = addDays(todayForMembers, entry.plan.dayOffset);
+    const session = await prisma.session.findFirst({
+      where: {
+        classId: classIds[entry.plan.title],
+        date,
+        startTime: entry.plan.startTime,
+      },
+    });
+    const instructorId = instructorIds[entry.email];
+    if (!session || !instructorId || instructorId === session.primaryInstructorId) {
+      continue;
+    }
+
+    await prisma.sessionInstructor.upsert({
+      where: { sessionId_instructorId: { sessionId: session.id, instructorId } },
+      update: {},
+      create: { sessionId: session.id, instructorId },
+    });
+    console.log(
+      `  ${entry.email.padEnd(24)} co-teaches ${entry.plan.title} on ${date.toISOString().slice(0, 10)} ${entry.plan.startTime}`,
+    );
   }
 
   console.log('\nSeed complete. Demo passwords:');

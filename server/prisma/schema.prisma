@@ -67,8 +67,8 @@ model Session {
   startTime           String // "HH:mm" wall-clock time in the studio's timezone
   duration            Int // minutes
   capacity            Int
-  // Denormalised count of bookings in BOOKED/ATTENDED/NO_SHOW state.
-  // It is the atomic capacity counter used when booking a seat. See schema.md.
+  // Denormalised count of BOOKED (seat-holding) bookings. It is the atomic
+  // capacity counter used when booking a seat. See schema.md.
   bookedCount         Int      @default(0)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt

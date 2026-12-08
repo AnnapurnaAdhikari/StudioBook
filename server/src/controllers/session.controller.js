@@ -2,9 +2,14 @@ import {
   createSession,
   deleteSession,
   getSession,
+  listMySessions,
   listSessions,
   updateSession,
 } from '../services/session.service.js';
+import {
+  addCoInstructor,
+  removeCoInstructor,
+} from '../services/sessionInstructor.service.js';
 import { sessionFilterSchema } from '../validation/session.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -29,6 +34,11 @@ export async function index(req, res) {
   res.json({ sessions });
 }
 
+export async function mine(req, res) {
+  const sessions = await listMySessions(req.user.id);
+  res.json({ sessions });
+}
+
 export async function show(req, res) {
   const session = await getSession(req.params.id);
   res.json({ session });
@@ -47,4 +57,17 @@ export async function update(req, res) {
 export async function destroy(req, res) {
   await deleteSession(req.params.id);
   res.json({ message: 'Session deleted' });
+}
+
+export async function addCoInstructorToSession(req, res) {
+  const session = await addCoInstructor(req.params.id, req.body.instructorId);
+  res.status(201).json({ session });
+}
+
+export async function removeCoInstructorFromSession(req, res) {
+  const session = await removeCoInstructor(
+    req.params.id,
+    req.params.instructorId,
+  );
+  res.json({ session });
 }

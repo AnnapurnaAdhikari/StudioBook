@@ -23,6 +23,12 @@ const sessionInclude = {
   },
   room: { select: { id: true, name: true } },
   primaryInstructor: { select: { id: true, name: true, email: true, role: true } },
+  coInstructors: {
+    select: {
+      instructor: { select: { id: true, name: true, email: true, role: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
   bookings: { select: { status: true } },
   _count: { select: { bookings: true } },
 };
@@ -49,6 +55,7 @@ function serializeSession(row) {
     class: row.class,
     room: row.room,
     primaryInstructor: row.primaryInstructor,
+    coInstructors: (row.coInstructors ?? []).map((entry) => entry.instructor),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -145,8 +152,7 @@ export async function assertNoScheduleConflicts({
   }
 }
 
-export async function listSessions({ classId, from, to } = {}) {
-  const where = {};
+export async function listSessions({ classId, from, to } = {}) {  const where = {};
   if (classId) where.classId = classId;
   if (from || to) {
     where.date = {};
@@ -156,6 +162,23 @@ export async function listSessions({ classId, from, to } = {}) {
 
   const sessions = await prisma.session.findMany({
     where,
+    include: sessionInclude,
+    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+  });
+
+  return sessions.map(serializeSession);
+}
+
+// The instructor's single timetable: sessions they lead or co-teach. The query
+// is scoped by the authenticated user id, never by a client-supplied id.
+export async function listMySessions(userId) {
+  const sessions = await prisma.session.findMany({
+    where: {
+      OR: [
+        { primaryInstructorId: userId },
+        { coInstructors: { some: { instructorId: userId } } },
+      ],
+    },
     include: sessionInclude,
     orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
   });
