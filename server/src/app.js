@@ -13,6 +13,12 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(helmet());
 
+  // Render/most managed hosts terminate TLS at a proxy. Trusting one hop lets
+  // rate limiting see the real client IP instead of the proxy's.
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
+
   app.use(
     cors({
       origin(origin, callback) {
