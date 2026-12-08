@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ClassesPage from './pages/ClassesPage.jsx';
 import ClassDetailPage from './pages/ClassDetailPage.jsx';
+import MySessionsPage from './pages/MySessionsPage.jsx';
 import RoomsPage from './pages/RoomsPage.jsx';
 import MembersPage from './pages/MembersPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
@@ -36,6 +37,14 @@ export default function App() {
           element={
             <RequireRole roles={['STAFF']}>
               <ClassesPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/my-sessions"
+          element={
+            <RequireRole roles={['INSTRUCTOR']}>
+              <MySessionsPage />
             </RequireRole>
           }
         />

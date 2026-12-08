@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { BadgeCheck, CalendarRange, Check, Clock, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
@@ -15,8 +16,7 @@ const STAFF_PERMISSIONS = [
 
 const INSTRUCTOR_PERMISSIONS = [
   'See sessions where you are primary or co-instructor',
-  'View bookings for those sessions',
-  'Record attendance after a session',
+  'Open your own timetable from the sidebar',
 ];
 
 const INSTRUCTOR_RESTRICTIONS = [
@@ -131,8 +131,8 @@ export default function DashboardPage() {
             <div>
               <p className="text-sm font-semibold text-ink-900">Studio operations</p>
               <p className="mt-0.5 text-xs leading-5 text-ink-500">
-                Class scheduling, bookings and the waitlist are being connected next. This
-                workspace is the foundation they plug into.
+                Classes, sessions and bookings are managed from the sidebar. Every rule is
+                enforced by the API on each request.
               </p>
             </div>
           </CardBody>
@@ -147,8 +147,16 @@ export default function DashboardPage() {
               <p className="mt-0.5 text-xs leading-5 text-ink-500">
                 {isStaff
                   ? 'Schedules, attendance and analytics will appear here as the modules ship.'
-                  : 'Your assigned sessions and attendance tools will appear here once scheduling is live.'}
+                  : 'Your timetable lists every session you lead or co-teach.'}
               </p>
+              {!isStaff ? (
+                <Link
+                  to="/my-sessions"
+                  className="mt-1.5 inline-block text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                >
+                  Open my sessions
+                </Link>
+              ) : null}
             </div>
           </CardBody>
         </Card>

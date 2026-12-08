@@ -21,6 +21,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog.jsx';
 import { InlineLoader } from '../components/ui/Spinner.jsx';
 import ClassFormModal from '../components/classes/ClassFormModal.jsx';
 import SessionFormModal from '../components/sessions/SessionFormModal.jsx';
+import CoInstructorModal from '../components/sessions/CoInstructorModal.jsx';
 import SessionBookingsModal from '../components/bookings/SessionBookingsModal.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getErrorMessage } from '../api/client.js';
@@ -63,6 +64,7 @@ export default function ClassDetailPage() {
   const [archiving, setArchiving] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [bookingsForSession, setBookingsForSession] = useState(null);
+  const [coInstructorsForSession, setCoInstructorsForSession] = useState(null);
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -329,7 +331,14 @@ export default function ClassDetailPage() {
                     </td>
                     <td className="tabular-nums text-ink-600">{session.startTime}</td>
                     <td>{session.room.name}</td>
-                    <td>{session.primaryInstructor.name}</td>
+                    <td>
+                      <p>{session.primaryInstructor.name}</p>
+                      {session.coInstructors.length > 0 ? (
+                        <p className="text-xs text-ink-400">
+                          + {session.coInstructors.map((instructor) => instructor.name).join(', ')}
+                        </p>
+                      ) : null}
+                    </td>
                     <td className="text-ink-600">{session.duration} min</td>
                     <td>
                       <span className="inline-flex items-center gap-2">
@@ -356,6 +365,15 @@ export default function ClassDetailPage() {
                               {session.waitlistCount}
                             </span>
                           ) : null}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setCoInstructorsForSession(session.id)}
+                          title="Manage co-instructors"
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                          Co-teach
                         </Button>
                         <Button
                           variant="ghost"
@@ -426,6 +444,14 @@ export default function ClassDetailPage() {
         open={Boolean(bookingsForSession)}
         onClose={() => setBookingsForSession(null)}
         sessionId={bookingsForSession}
+        onChanged={load}
+      />
+
+      <CoInstructorModal
+        open={Boolean(coInstructorsForSession)}
+        onClose={() => setCoInstructorsForSession(null)}
+        session={sessions.find((session) => session.id === coInstructorsForSession)}
+        instructors={instructors}
         onChanged={load}
       />
 

@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarDays,
   DoorOpen,
   LayoutDashboard,
   Users,
@@ -21,6 +22,12 @@ export const navItems = [
     label: 'Classes',
     icon: BookOpen,
     roles: ['STAFF'],
+  },
+  {
+    to: '/my-sessions',
+    label: 'My sessions',
+    icon: CalendarDays,
+    roles: ['INSTRUCTOR'],
   },
   {
     to: '/rooms',

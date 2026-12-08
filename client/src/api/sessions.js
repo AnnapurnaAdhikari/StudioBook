@@ -5,6 +5,25 @@ export async function fetchSessions(filters = {}) {
   return data.sessions;
 }
 
+export async function fetchMySessions() {
+  const { data } = await api.get('/sessions/mine');
+  return data.sessions;
+}
+
+export async function addCoInstructor(sessionId, instructorId) {
+  const { data } = await api.post(`/sessions/${sessionId}/co-instructors`, {
+    instructorId,
+  });
+  return data.session;
+}
+
+export async function removeCoInstructor(sessionId, instructorId) {
+  const { data } = await api.delete(
+    `/sessions/${sessionId}/co-instructors/${instructorId}`,
+  );
+  return data.session;
+}
+
 export async function fetchSession(id) {
   const { data } = await api.get(`/sessions/${id}`);
   return data.session;
