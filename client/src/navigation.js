@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarCheck,
   CalendarDays,
   DoorOpen,
   LayoutDashboard,
@@ -28,6 +29,12 @@ export const navItems = [
     label: 'My sessions',
     icon: CalendarDays,
     roles: ['INSTRUCTOR'],
+  },
+  {
+    to: '/bookings',
+    label: 'Bookings',
+    icon: CalendarCheck,
+    roles: ['STAFF', 'INSTRUCTOR'],
   },
   {
     to: '/rooms',

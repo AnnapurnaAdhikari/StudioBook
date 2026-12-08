@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import ClassesPage from './pages/ClassesPage.jsx';
 import ClassDetailPage from './pages/ClassDetailPage.jsx';
 import MySessionsPage from './pages/MySessionsPage.jsx';
+import BookingsPage from './pages/BookingsPage.jsx';
 import RoomsPage from './pages/RoomsPage.jsx';
 import MembersPage from './pages/MembersPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
@@ -32,6 +33,7 @@ export default function App() {
         }
       >
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/bookings" element={<BookingsPage />} />
         <Route
           path="/classes"
           element={

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarDays } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
@@ -184,7 +185,15 @@ export default function MySessionsPage() {
                         ) : null}
                       </td>
                       <td className="whitespace-nowrap text-ink-600">
-                        {session.bookedCount} / {session.capacity}
+                        <p>
+                          {session.bookedCount} / {session.capacity}
+                        </p>
+                        <Link
+                          to={`/bookings?sessionId=${session.id}`}
+                          className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                        >
+                          View bookings
+                        </Link>
                       </td>
                     </tr>
                   );

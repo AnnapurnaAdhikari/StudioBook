@@ -1,8 +1,20 @@
 import { api } from './client.js';
 
+// The booking modal still asks for one session; the studio-wide search page
+// sends the full filter object. Both hits are served by the same endpoint.
 export async function fetchBookings(sessionId) {
   const { data } = await api.get('/bookings', { params: { sessionId } });
   return data.bookings;
+}
+
+export async function searchBookings(params = {}) {
+  const { data } = await api.get('/bookings', { params });
+  return data;
+}
+
+export async function fetchBookingOptions() {
+  const { data } = await api.get('/bookings/options');
+  return data;
 }
 
 export async function createBooking(payload) {

@@ -17,12 +17,14 @@ const STAFF_PERMISSIONS = [
 const INSTRUCTOR_PERMISSIONS = [
   'See sessions where you are primary or co-instructor',
   'Open your own timetable from the sidebar',
+  'Find bookings for the sessions you teach',
 ];
 
 const INSTRUCTOR_RESTRICTIONS = [
   'Cannot create classes or sessions',
   'Cannot add members or create bookings',
-  'Cannot see sessions belonging to other instructors',
+  'Cannot cancel or settle bookings',
+  'Cannot see bookings for sessions you do not teach',
 ];
 
 function greeting() {
@@ -147,15 +149,23 @@ export default function DashboardPage() {
               <p className="mt-0.5 text-xs leading-5 text-ink-500">
                 {isStaff
                   ? 'Schedules, attendance and analytics will appear here as the modules ship.'
-                  : 'Your timetable lists every session you lead or co-teach.'}
+                  : 'Your timetable lists every session you lead or co-teach, with a link to each session’s bookings.'}
               </p>
               {!isStaff ? (
-                <Link
-                  to="/my-sessions"
-                  className="mt-1.5 inline-block text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
-                >
-                  Open my sessions
-                </Link>
+                <div className="mt-1.5 flex flex-wrap gap-3">
+                  <Link
+                    to="/my-sessions"
+                    className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                  >
+                    Open my sessions
+                  </Link>
+                  <Link
+                    to="/bookings"
+                    className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                  >
+                    Find bookings
+                  </Link>
+                </div>
               ) : null}
             </div>
           </CardBody>
