@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
   ArrowLeft,
+  CalendarCheck,
   CalendarDays,
   Clock,
   Pencil,
@@ -20,6 +21,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog.jsx';
 import { InlineLoader } from '../components/ui/Spinner.jsx';
 import ClassFormModal from '../components/classes/ClassFormModal.jsx';
 import SessionFormModal from '../components/sessions/SessionFormModal.jsx';
+import SessionBookingsModal from '../components/bookings/SessionBookingsModal.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getErrorMessage } from '../api/client.js';
 import {
@@ -60,6 +62,7 @@ export default function ClassDetailPage() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [bookingsForSession, setBookingsForSession] = useState(null);
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -341,6 +344,20 @@ export default function ClassDetailPage() {
                     <td>
                       <div className="flex items-center justify-end gap-1">
                         <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setBookingsForSession(session.id)}
+                          title="Manage bookings"
+                        >
+                          <CalendarCheck className="h-3.5 w-3.5" />
+                          Bookings
+                          {session.waitlistCount > 0 ? (
+                            <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">
+                              {session.waitlistCount}
+                            </span>
+                          ) : null}
+                        </Button>
+                        <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openEditSession(session)}
@@ -371,7 +388,7 @@ export default function ClassDetailPage() {
 
       <p className="mt-3 text-xs text-ink-400">
         Sessions cannot overlap in the same room or with the same instructor. Deleting a session
-        is refused once it has booking history; bookings arrive in the next milestone.
+        is refused once it has booking history; open Bookings to manage that history.
       </p>
 
       <ClassFormModal
@@ -403,6 +420,13 @@ export default function ClassDetailPage() {
             : ''
         }
         confirmLabel="Delete session"
+      />
+
+      <SessionBookingsModal
+        open={Boolean(bookingsForSession)}
+        onClose={() => setBookingsForSession(null)}
+        sessionId={bookingsForSession}
+        onChanged={load}
       />
 
       <ConfirmDialog

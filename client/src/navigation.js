@@ -1,4 +1,10 @@
-import { BookOpen, DoorOpen, LayoutDashboard, Users } from 'lucide-react';
+import {
+  BookOpen,
+  DoorOpen,
+  LayoutDashboard,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 
 // Navigation grows as modules are implemented. Items carry the roles allowed to
 // see them; the backend still enforces every permission independently.
@@ -20,6 +26,12 @@ export const navItems = [
     to: '/rooms',
     label: 'Rooms',
     icon: DoorOpen,
+    roles: ['STAFF'],
+  },
+  {
+    to: '/members',
+    label: 'Members',
+    icon: UsersRound,
     roles: ['STAFF'],
   },
   {
