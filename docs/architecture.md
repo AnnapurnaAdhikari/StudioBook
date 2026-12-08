@@ -1,7 +1,8 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–4 (accounts, classes, sessions and bookings).
+> Phase 0 and Goals 1–5 (accounts, classes, sessions, bookings and
+> co-instructors).
 
 ## Moving pieces
 
@@ -41,6 +42,7 @@ covered by an automated test.
 | Sessions | Complete | Date, time, room, primary instructor, duration and capacity with class defaults and per-session overrides; conflict detection |
 | Members | Complete | Name, email and membership expiry; staff-only directory and editing |
 | Bookings | Complete | Booked vs Waitlisted by atomic capacity, expiry rejection, cancellation with FIFO promotion, attendance settlement |
+| Co-instructors | Complete | Staff add/remove any number of instructors per session; instructors see one scoped timetable |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -143,6 +145,31 @@ covered by an automated test.
    booking, but the server repeats every check and returns a readable message
    for each rejected transition.
 
+## Request path: co-instructors and the instructor timetable
+
+1. Staff press **Co-teach** on a session row in the class detail page. The
+   modal posts `{ instructorId }` to `POST /api/sessions/:id/co-instructors`.
+   The service reloads the session and account, rejects a missing session or
+   user (`404`), a non-instructor account (`422 NOT_AN_INSTRUCTOR`), the primary
+   instructor (`409 PRIMARY_INSTRUCTOR`) and a duplicate assignment
+   (`409 ALREADY_CO_INSTRUCTOR`). The unique `(sessionId, instructorId)` index
+   also settles simultaneous adds.
+2. Removing posts to `DELETE /api/sessions/:id/co-instructors/:instructorId`.
+   Only the junction row is deleted; the instructor account and the session
+   remain. A missing assignment returns `404 CO_INSTRUCTOR_NOT_FOUND`.
+   Deleting a session cascades its co-instructor rows.
+3. Both endpoints are staff-only. The response is the refreshed session,
+   including `coInstructors`, so the modal and table update from server truth.
+4. An instructor opens `/my-sessions`, which calls `GET /api/sessions/mine`.
+   The query is scoped by the authenticated user id from the token:
+   `primaryInstructorId = me OR coInstructors.some(instructorId = me)`. No
+   client-supplied instructor id is accepted, so an instructor cannot widen the
+   list. Instructors without assignments see the empty state; staff are refused
+   with `403` and use the full staff schedule instead.
+5. The timetable shows date, class, time, room, teaching role and seat count,
+   with Upcoming/Past/All filters. It is read-only: instructors cannot edit a
+   session, manage co-instructors or open the staff schedule (`403`).
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -159,6 +186,11 @@ covered by an automated test.
 - Capacity is enforced with a single conditional increment, not a
   read-then-write check. Membership expiry and status transitions are
   re-validated inside the booking transaction.
+- Co-instructors are a separate junction table rather than extra columns on
+  `Session`, so "any number" is bounded only by instructors. The primary
+  instructor stays on `Session` and is excluded from the junction.
+- Role checks are repeated on co-instructor assignment even though the UI only
+  offers instructor accounts; the client list is a convenience.
 
 ## What was deliberately not built
 
@@ -174,10 +206,10 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Co-instructors, search, recurring generation, analytics, booking history UI
-  and membership alerts are not implemented yet; they arrive in Goals 5–10.
-  Their tables already exist (see `docs/schema.md`). Basic booking events are
-  written now and gain a read API in Goal 9.
+- Search, recurring generation, analytics, booking history UI and membership
+  alerts are not implemented yet; they arrive in Goals 6–10. Their tables
+  already exist (see `docs/schema.md`). Basic booking events are written now and
+  gain a read API in Goal 9.
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

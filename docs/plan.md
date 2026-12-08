@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–4. Later sections will be filled in as those goals happen.
+> Goals 1–5. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -50,6 +50,7 @@ booking rules over polish.
 | Goal 2 — classes | 45–60 min | ~30 min including tests, UI and docs | Service, routes, 11 tests, list/create/edit/archive/restore UI, seeded demo classes |
 | Goal 3 — rooms and sessions | 60–75 min | ~35 min including tests, UI and docs | Two services, 15 tests, class detail and rooms screens, seeded week of sessions; conflict detection was the main design work |
 | Goal 4 — bookings | 90–120 min | ~75 min including tests, UI and docs | Members and booking services, 18 tests including simultaneous booking, session-scoped booking modal, seeded members and demo bookings |
+| Goal 5 — co-instructors | 60–75 min | ~45 min including tests, UI and docs | Junction service, scoped `/api/sessions/mine`, staff co-teach modal, instructor timetable, 8 tests and seeded co-taught sessions |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -68,7 +69,8 @@ brief; they are out of scope until all ten goals and deployment are done.
   are handled or documented in Decisions 2 and 13.
 - Schedule overlap checks are check-then-write; covered by Decision 11 and tested
   sequentially. A real concurrency spike would need a database exclusion
-  constraint.
+  constraint. Co-instructors are deliberately not part of overlap detection
+  (Decision 15).
 - Goal 9's "immutable" history is enforced in application code because the
   SQLite/Postgres portability choice rules out provider-specific triggers in the
   Prisma schema. This is documented rather than hidden.

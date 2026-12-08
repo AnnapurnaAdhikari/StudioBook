@@ -79,7 +79,7 @@ brief:
   tokens, deleted user, duplicate email, invalid role escalation, short password,
   stale role claim, and the happy path.
 
-No separate prompt has been issued for Goals 5–10 yet.
+No separate prompt has been issued for Goals 6–10 yet.
 
 ## Goal 2 — classes
 
@@ -238,4 +238,61 @@ and no cross-session booking search (that is Goal 6).
    start. This leaves a documented limitation: bookings can still be created for
    a past session, and waitlisted rows on past sessions are not auto-expired
    (Decision 13).
+
+## Goal 5 — co-instructors
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 5 only. The governing
+requirement:
+
+> "A session has one primary instructor, but any number of other instructors can
+> be added to it as co-instructors, and a single instructor can be added this way
+> to any number of sessions. Only studio staff can add or remove a co-instructor.
+> Every instructor can see one list of every session where they are the primary
+> instructor or a co-instructor."
+
+Self-imposed constraints: keep the primary instructor on `Session` and use the
+phase 0 junction for co-instructors; never let the client choose whose timetable
+it reads; keep every other session/class endpoint staff-only; no instructor write
+access to sessions or bookings.
+
+### What I got
+
+- `sessionInstructor.service.js` and routes for add/remove, with replies that
+  return the refreshed session.
+- `GET /api/sessions/mine`, declared before the staff guard and restricted to
+  instructors. It scopes by `req.user.id`, never by a query parameter.
+- Session serialisation now includes `coInstructors`, so lists, details and the
+  booking modal all agree.
+- 8 backend tests covering multiple co-instructors, duplicates, primary/staff
+  rejection, unknown ids, one instructor across many sessions, removal,
+  account-preserving deletion, timetable scoping and cross-role denial, plus
+  cascade on session deletion.
+- A **Co-teach** modal on each class-detail session row and co-instructor names
+  in the instructor column.
+- A `/my-sessions` timetable for instructors with Upcoming/Past/All filters,
+  Primary/Co-instructor badges, lead and co-teacher names, and seat counts.
+- Seed now assigns Priya to the first Morning Ballet and Diego to a Power
+  Pilates session, so the timetable is not empty.
+
+### What I corrected
+
+1. **The first timetable test expected the primary instructor to own a session
+   whose instructor had been reassigned.** The fixture changed the third
+   session's primary to an outsider, so the correct primary list had two rows,
+   not three. Fixed the expectation; the endpoint was right.
+2. **A table read raced the parent refresh after removing a co-instructor.** The
+   modal updated immediately from the response, but the class-detail table still
+   showed the removed name until the parent `load()` finished. Re-reading the
+   row showed the correct single co-instructor, and a console check showed no
+   errors. This is the same React-refresh race seen in earlier goals, not a
+   product bug.
+3. **Dashboard copy overstated instructor abilities.** It claimed instructors
+   could view bookings and record attendance, which arrive with later goals.
+   Reduced the list to the timetable that actually exists and linked the
+   dashboard card to `/my-sessions`.
+4. **The schema comment described `bookedCount` as including settled rows.** The
+   Goal 4 implementation decrements the counter on settlement, so the comment
+   now says `BOOKED` only, matching the guard and tests.
 

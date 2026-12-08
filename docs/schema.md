@@ -1,9 +1,9 @@
 # Schema
 
 > Living document. This revision covers the schema as created in Phase 0, the
-> session scheduling rules added in Goal 3, and the booking lifecycle implemented
-> in Goal 4. All tables required by the ten goals exist now; the business services
-> that use them are implemented goal by goal.
+> session scheduling rules from Goal 3, the booking lifecycle from Goal 4 and the
+> co-instructor junction used from Goal 5. All tables required by the ten goals
+> exist now; the business services that use them are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -98,8 +98,14 @@ row exists, preserving history for Goals 4 and 9.
 
 Unique `(sessionId, instructorId)` prevents duplicate assignments. The primary
 instructor is not stored here; the service rejects adding the primary as a
-co-instructor. Index on `instructorId` supports "all sessions for this
-instructor".
+co-instructor, just as it rejects a staff account. Index on `instructorId`
+supports the instructor timetable query. Deleting a session cascades the
+junction rows, but deleting an instructor account is blocked while assignments
+exist because `User` is referenced without a cascade.
+
+The instructor timetable is `primaryInstructorId = me OR instructorId = me` in
+`SessionInstructor`. The caller's id always comes from the verified token, so
+there is no "instructorId" query parameter that a user could change.
 
 ### `Member`
 

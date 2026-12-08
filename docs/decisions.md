@@ -184,6 +184,10 @@
   instructor-scoped reads arrive with co-instructor support. The class detail
   page is staff-only for the same reason: it is the scheduling surface, not an
   instructor timetable.
+- **Updated in Goal 5:** The scoped read now exists as `GET /api/sessions/mine`,
+  declared before the staff guard and restricted to `INSTRUCTOR`. It returns
+  only sessions where the caller is primary or a co-instructor. Every other
+  session, room and class endpoint remains staff-only.
 
 ## Decision 13 — One explicit booking state machine, enforced server-side
 
@@ -222,4 +226,27 @@
   booking UI small enough to test thoroughly.
 - **Trade-off:** Staff cannot yet search bookings across sessions; Goal 6
   replaces the single-session filter with server-side search, sort and pagination.
+
+## Decision 15 — Co-instructors as a junction, with identity derived from the token
+
+- **Chose:** Keep exactly one `primaryInstructorId` on `Session` and store any
+  number of co-instructors in a `SessionInstructor` junction with
+  `UNIQUE(sessionId, instructorId)`. Staff add and remove assignments;
+  `GET /api/sessions/mine` uses the authenticated user id from the token and
+  returns sessions matching either relation.
+- **Rejected:** Modelling every instructor in one junction with an `isPrimary`
+  flag, or letting the client pass an `instructorId` to the timetable endpoint.
+- **Why:** The brief distinguishes the primary instructor from co-instructors:
+  the primary is mandatory and is displayed and conflict-checked on the session
+  itself, while co-instructors are optional extras. Keeping the primary as a
+  foreign key preserves those rules and makes the many-to-many table exactly
+  what it claims to be. Scoping the timetable from the token means a forged
+  request cannot read another instructor's schedule; tests assert the list
+  contains only the caller's primary and co-taught sessions.
+- **Trade-off:** A staff member cannot use `/my-sessions` (403) and must use the
+  full schedule; that is intentional separation, not a missing feature. Conflict
+  detection still considers only the primary instructor, which matches the
+  scheduling brief: co-instructors are an assignment, not a second booking of
+  the instructor's time. If co-teaching should block double-booking later, the
+  overlap query must include the junction.
 
