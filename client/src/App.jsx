@@ -5,6 +5,8 @@ import { RequireRole } from './components/RoleGuard.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ClassesPage from './pages/ClassesPage.jsx';
+import ClassDetailPage from './pages/ClassDetailPage.jsx';
+import RoomsPage from './pages/RoomsPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
@@ -33,6 +35,22 @@ export default function App() {
           element={
             <RequireRole roles={['STAFF']}>
               <ClassesPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/classes/:id"
+          element={
+            <RequireRole roles={['STAFF']}>
+              <ClassDetailPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/rooms"
+          element={
+            <RequireRole roles={['STAFF']}>
+              <RoomsPage />
             </RequireRole>
           }
         />

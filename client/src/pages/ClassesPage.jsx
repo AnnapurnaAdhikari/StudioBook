@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Archive,
   BookOpen,
@@ -209,7 +210,12 @@ export default function ClassesPage() {
                     }`}
                   >
                     <td className="max-w-xs">
-                      <p className="font-medium text-ink-900">{classRow.title}</p>
+                      <Link
+                        to={`/classes/${classRow.id}`}
+                        className="font-medium text-ink-900 hover:text-brand-700 hover:underline"
+                      >
+                        {classRow.title}
+                      </Link>
                       <p className="mt-0.5 line-clamp-1 text-xs text-ink-500">
                         {classRow.description}
                       </p>

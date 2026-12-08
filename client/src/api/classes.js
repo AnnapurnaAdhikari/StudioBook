@@ -5,6 +5,11 @@ export async function fetchClasses(status = 'active') {
   return data.classes;
 }
 
+export async function fetchClass(id) {
+  const { data } = await api.get(`/classes/${id}`);
+  return data.class;
+}
+
 export async function createClass(payload) {
   const { data } = await api.post('/classes', payload);
   return data.class;
