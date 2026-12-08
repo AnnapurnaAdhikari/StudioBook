@@ -1,0 +1,24 @@
+export const ROLES = Object.freeze({
+  STAFF: 'STAFF',
+  INSTRUCTOR: 'INSTRUCTOR',
+});
+
+export const BOOKING_STATUS = Object.freeze({
+  BOOKED: 'BOOKED',
+  WAITLISTED: 'WAITLISTED',
+  CANCELLED: 'CANCELLED',
+  ATTENDED: 'ATTENDED',
+  NO_SHOW: 'NO_SHOW',
+});
+
+export const ACTIVE_BOOKING_STATUSES = [
+  BOOKING_STATUS.BOOKED,
+  BOOKING_STATUS.WAITLISTED,
+];
+
+// Statuses that occupy a seat in a session.
+export const SEAT_HOLDING_STATUSES = [
+  BOOKING_STATUS.BOOKED,
+  BOOKING_STATUS.ATTENDED,
+  BOOKING_STATUS.NO_SHOW,
+];
