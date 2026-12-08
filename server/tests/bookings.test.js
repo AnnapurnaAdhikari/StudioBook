@@ -567,10 +567,14 @@ describe('booking listing and capacity editing', () => {
     expect(res.body.bookings.map((b) => b.status)).toEqual(['BOOKED', 'WAITLISTED']);
     expect(res.body.bookings[0].member.name).toBe(first.name);
 
-    const missingFilter = await request(app)
+    // Goal 6 makes every filter optional: no filter now means the studio-wide
+    // list, still paginated on the server.
+    const noFilter = await request(app)
       .get('/api/bookings')
       .set(auth(staffToken));
-    expect(missingFilter.status).toBe(422);
+    expect(noFilter.status).toBe(200);
+    expect(noFilter.body.bookings).toHaveLength(2);
+    expect(noFilter.body.pagination.total).toBe(2);
 
     const unknownSession = await request(app)
       .get('/api/bookings?sessionId=missing')
@@ -607,15 +611,23 @@ describe('booking listing and capacity editing', () => {
     expect(larger.body.session.waitlistCount).toBe(0);
   });
 
-  it('blocks instructors from bookings and leaves data untouched', async () => {
+  it('lets instructors read their own bookings but never mutate them', async () => {
     const session = await makeSession();
     const member = await makeMember();
     const created = await createBooking(member.id, session.id);
     const instructorToken = await login('instructor@test.local');
     const authHeader = auth(instructorToken);
 
-    const responses = await Promise.all([
-      request(app).get(`/api/bookings?sessionId=${session.id}`).set(authHeader),
+    // The instructor leads this session, so Goal 6 exposes its bookings to them.
+    const read = await request(app)
+      .get(`/api/bookings?sessionId=${session.id}`)
+      .set(authHeader);
+    expect(read.status).toBe(200);
+    expect(read.body.bookings.map((booking) => booking.id)).toEqual([
+      created.body.booking.id,
+    ]);
+
+    const mutations = await Promise.all([
       request(app)
         .post('/api/bookings')
         .set(authHeader)
@@ -629,7 +641,7 @@ describe('booking listing and capacity editing', () => {
         .send({ status: 'ATTENDED' }),
     ]);
 
-    for (const response of responses) {
+    for (const response of mutations) {
       expect(response.status).toBe(403);
       expect(response.body.error.code).toBe('FORBIDDEN');
     }
