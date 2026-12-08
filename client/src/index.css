@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --color-canvas: #f4f3ef;
+  --color-paper: #fbfaf7;
+
+  --color-ink-950: #0d1117;
+  --color-ink-900: #141922;
+  --color-ink-800: #1d2430;
+  --color-ink-700: #2c3545;
+  --color-ink-600: #445066;
+  --color-ink-500: #64708a;
+  --color-ink-400: #8b95a8;
+
+  --color-brand-50: #fdf7ea;
+  --color-brand-100: #f9eccd;
+  --color-brand-200: #f2d999;
+  --color-brand-300: #ecc465;
+  --color-brand-400: #e8b04a;
+  --color-brand-500: #e8a33d;
+  --color-brand-600: #cf8823;
+  --color-brand-700: #a9691c;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lift: 0 10px 30px -12px rgba(16, 24, 40, 0.25);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink-900 antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-brand-200);
+    color: var(--color-ink-950);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-stone-200/90 bg-white shadow-[var(--shadow-card)];
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-ink-700;
+  }
+
+  .field-input {
+    @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25 disabled:cursor-not-allowed disabled:bg-stone-100;
+  }
+
+  .field-hint {
+    @apply mt-1.5 text-xs text-ink-500;
+  }
+
+  .table-base {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .table-base thead th {
+    @apply border-b border-stone-200 bg-stone-50/80 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-500;
+  }
+
+  .table-base tbody td {
+    @apply border-b border-stone-100 px-4 py-3 align-middle text-ink-700;
+  }
+
+  .table-base tbody tr:last-child td {
+    @apply border-b-0;
+  }
+}
