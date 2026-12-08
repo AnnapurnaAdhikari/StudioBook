@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–5. Later sections will be filled in as those goals happen.
+> Goals 1–6. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -51,6 +51,7 @@ booking rules over polish.
 | Goal 3 — rooms and sessions | 60–75 min | ~35 min including tests, UI and docs | Two services, 15 tests, class detail and rooms screens, seeded week of sessions; conflict detection was the main design work |
 | Goal 4 — bookings | 90–120 min | ~75 min including tests, UI and docs | Members and booking services, 18 tests including simultaneous booking, session-scoped booking modal, seeded members and demo bookings |
 | Goal 5 — co-instructors | 60–75 min | ~45 min including tests, UI and docs | Junction service, scoped `/api/sessions/mine`, staff co-teach modal, instructor timetable, 8 tests and seeded co-taught sessions |
+| Goal 6 — booking search | 60–75 min | ~50 min including tests, UI and docs | Server-side search/filter/sort/pagination, scoped options endpoint, studio-wide bookings page, 13 tests and varied seed bookings |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -74,4 +75,8 @@ brief; they are out of scope until all ten goals and deployment are done.
 - Goal 9's "immutable" history is enforced in application code because the
   SQLite/Postgres portability choice rules out provider-specific triggers in the
   Prisma schema. This is documented rather than hidden.
+- Booking search uses a leading-wildcard `contains`, which cannot use a normal
+  B-tree index. A one-studio dataset is small enough; a PostgreSQL deployment
+  could add a trigram index if needed. Case-insensitive matching needs the
+  `DATABASE_PROVIDER=postgresql` branch documented in Decision 17.
 - Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.

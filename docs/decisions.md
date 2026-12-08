@@ -250,3 +250,41 @@
   the instructor's time. If co-teaching should block double-booking later, the
   overlap query must include the junction.
 
+## Decision 16 — One server-side booking list, scoped in the query
+
+- **Chose:** Extend `GET /api/bookings` with optional `search`, `classId`,
+  `sessionId`, `status`, `sort`, `direction`, `page` and `pageSize`, and return
+  `bookings`, `pagination` and the applied filters. Staff see every session; an
+  instructor is constrained in the same query to sessions where they are primary
+  or a co-instructor. Add `GET /api/bookings/options` for scoped filter choices.
+- **Rejected:** Separate staff and instructor endpoints, client-side filtering,
+  or accepting an `instructorId` from the client.
+- **Why:** The brief requires search, filters, sorting and pagination on the
+  server, not in the browser. A single endpoint keeps one source of truth and
+  lets the total count reflect the same scope as the rows. Deriving the scope
+  from the verified token means a crafted `sessionId` or `classId` cannot widen
+  the result. Scoping the options endpoint too prevents the dropdowns from
+  leaking the existence of other sessions.
+- **Trade-off:** A staff request for an unknown session still returns `404`, but
+  an instructor requesting a real session they do not teach gets an empty `200`
+  page rather than `404`, so the response does not confirm the session exists.
+  Status sorting is alphabetical (`ATTENDED`, `BOOKED`, `CANCELLED`, `NO_SHOW`,
+  `WAITLISTED`) rather than a custom business order. Pages beyond the last are
+  clamped to the last page instead of returning an empty page.
+
+## Decision 17 — Case-insensitive search without breaking SQLite/Postgres portability
+
+- **Chose:** Use Prisma `contains` over member name and email, and add
+  `mode: 'insensitive'` only when `DATABASE_PROVIDER=postgresql`.
+- **Rejected:** Lowercasing persisted copy columns just for search, raw SQL
+  branches per provider, or accepting case-sensitive search on SQLite.
+- **Why:** Prisma rejects the `mode` argument on SQLite, while SQLite's `LIKE` is
+  already case-insensitive for ASCII. PostgreSQL is case-sensitive by default and
+  needs the explicit mode. Adding it conditionally keeps one query and lets the
+  tests assert case-insensitive matching locally (`alice` finds `Alice Smith`,
+  `EXAMPLE.ORG` finds `bob@example.org`).
+- **Trade-off:** The PostgreSQL branch relies on `DATABASE_PROVIDER` being set to
+  `postgresql` in the deployment environment, which is already part of the
+  deployment checklist. Unicode case folding can still differ between the two
+  engines; names with unusual scripts are matched using each engine's rules.
+

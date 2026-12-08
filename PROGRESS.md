@@ -5,8 +5,8 @@
 
 ## Current phase
 
-Phase 0 complete. Goals 1–5 complete. **Stopped and waiting for `NEXT` before
-starting Goal 6.**
+Phase 0 complete. Goals 1–6 complete. **Stopped and waiting for `NEXT` before
+starting Goal 7.**
 
 ## Completed goals
 
@@ -18,12 +18,12 @@ starting Goal 6.**
 | 3 | Sessions inside classes | Done — 15 tests, UI verified, conflict detection and class detail |
 | 4 | Booking lifecycle and business rules | Done — 18 tests, UI verified, atomic capacity and FIFO promotion |
 | 5 | Co-instructors | Done — 8 tests, UI verified, staff assignment and instructor timetable |
+| 6 | Finding bookings | Done — 13 tests, UI verified, server-side search/filter/sort/pagination |
 
 ## Pending goals
 
 | # | Goal | Status |
 |---|------|--------|
-| 6 | Finding bookings (server-side search/filter/sort/pagination) | Not started |
 | 7 | Recurring schedule generation + attendance CSV | Not started |
 | 8 | Dashboard and analytics | Not started |
 | 9 | Immutable booking history | Not started |
@@ -59,38 +59,49 @@ starting Goal 6.**
 - Instructor timetable at `/my-sessions`: one list of every session where the
   signed-in instructor is primary or co-instructor, with Upcoming/Past/All
   filters, teaching role and seat counts. Scoped from the token on the server.
-- Seeded demo users, five classes, three rooms, 11 sessions, six members
-  (one expired), four demo bookings and two co-taught sessions.
+- Booking search at `/bookings` for staff and instructors: server-side text
+  search over member name/email, class/session/status filters, sorting by booked
+  time/status/session, page-size choice and pagination with totals. Instructors
+  see only bookings on sessions they lead or co-teach, including scoped filter
+  options. Read-only for instructors; staff can jump to the class screen.
+- Seeded demo users, five classes, three rooms, 11 upcoming sessions plus a
+  recent past session, six members (one expired), bookings across several
+  classes and statuses (BOOKED, CANCELLED, ATTENDED, NO_SHOW), four demo
+  bookings on the first session, and two co-taught sessions.
 
 ## Files created/modified
 
-### Goal 5 additions
+### Goal 6 additions
 - Server
-  - `server/src/services/sessionInstructor.service.js`
-  - `server/src/validation/sessionInstructor.js`
-  - `server/src/controllers/session.controller.js` (`mine`, add/remove handlers)
-  - `server/src/routes/session.routes.js` (`GET /mine` before staff guard; co-instructor routes)
-  - `server/src/services/session.service.js` (coInstructors include/serialise, `listMySessions`)
-  - `server/prisma/schema.prisma` (bookedCount comment correction)
-  - `server/tests/co-instructors.test.js` (8 tests)
-  - `server/prisma/seed.js` (two seeded co-instructor assignments)
+  - `server/src/validation/booking.js` (full search/filter/sort/page schema)
+  - `server/src/services/booking.service.js` (`listBookings`, scoped
+    `listBookingOptions`, viewer scope, ordering, case-insensitive search)
+  - `server/src/controllers/booking.controller.js` (`index` result shape,
+    `options`)
+  - `server/src/routes/booking.routes.js` (read access for both roles, staff
+    guard on mutations)
+  - `server/src/services/session.service.js` (formatting cleanup)
+  - `server/prisma/seed.js` (varied bookings, settled past session,
+    idempotent booking helper)
+  - `server/tests/booking-search.test.js` (13 tests)
+  - `server/tests/bookings.test.js` (updated Goal 6 contract: optional filters
+    and instructor read access)
 - Client
-  - `client/src/api/sessions.js` (`fetchMySessions`, add/remove co-instructor)
-  - `client/src/components/sessions/CoInstructorModal.jsx`
-  - `client/src/pages/MySessionsPage.jsx`
-  - `client/src/pages/ClassDetailPage.jsx` (Co-teach action, names in table, modal)
-  - `client/src/pages/DashboardPage.jsx` (accurate instructor copy + timetable link)
-  - `client/src/App.jsx`, `client/src/navigation.js` (instructor route/nav)
+  - `client/src/api/bookings.js` (`searchBookings`, `fetchBookingOptions`)
+  - `client/src/pages/BookingsPage.jsx`
+  - `client/src/pages/MySessionsPage.jsx` (`View bookings` link per session)
+  - `client/src/pages/DashboardPage.jsx` (instructor booking search copy)
+  - `client/src/App.jsx`, `client/src/navigation.js` (shared `/bookings` route
+    and nav item)
 - Docs
   - `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`,
-    `docs/decisions.md` (Decision 12 update, Decision 15),
-    `docs/ai-prompts.md`
+    `docs/decisions.md` (Decisions 16 and 17), `docs/ai-prompts.md`
   - `PROGRESS.md`, `SUBMISSION.md`
 
-### Goals 1–4 and earlier
+### Goals 1–5 and earlier
 See the previous revisions in git. Highlights: full Prisma schema, auth/user
-services and tests, React shell, class management, rooms/sessions, bookings and
-docs.
+services and tests, React shell, class management, rooms/sessions, bookings,
+co-instructors and docs.
 
 ## Database
 
@@ -99,36 +110,44 @@ docs.
   `Booking`, `BookingEvent`, `MembershipAlertDismissal`.
 - Seeded: staff@studio.test, instructor@studio.test, priya@studio.test,
   diego@studio.test; classes Morning Ballet, Power Pilates, Contemporary Flow,
-  Sunrise Yoga, Kids Hip Hop; rooms Studio A/B/C; 11 sessions over the next
-  seven days; six members; bookings on the first session; Priya co-teaches the
-  first Morning Ballet and Diego co-teaches a Power Pilates session.
-- No schema migration was needed in Goal 5; `SessionInstructor` was created in
-  Phase 0. Only a schema comment was corrected.
-- Browser tests added a 20 Dec session (capacity 1), a 7 Dec past session, a
-  `Test Booker` member and a `Jordan Blake` instructor to the dev database.
-  These are local dev data only, not seed records.
+  Sunrise Yoga, Kids Hip Hop; rooms Studio A/B/C; 11 upcoming sessions plus a
+  past Morning Ballet; six members; bookings across Morning Ballet, Power
+  Pilates, Sunrise Yoga and Contemporary Flow with BOOKED, CANCELLED, ATTENDED
+  and NO_SHOW rows; Priya and Diego co-teach two sessions.
+- No schema migration was needed in Goals 5 or 6. Search uses the indexes added
+  in Phase 0: `Booking(sessionId, status)`, `Booking(bookedAt)`,
+  `Member(email)` and the session relations.
+- Browser tests have added local-only data: `Test Booker`, `Jordan Blake`,
+  extra sessions on 7/20 Dec and earlier. These are not seed records.
 
 ## Tests executed and results
 
 | Command / check | Result |
 |-----------------|--------|
-| `npm --prefix server test` | 6 files, **69 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8) |
+| `npm --prefix server test` | 7 files, **82 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13) |
 | `npm --prefix client run build` | Production build succeeded |
-| Browser: class detail shows `+ Priya Nair` under the primary instructor | Passed |
-| Browser: Co-teach modal lists primary and co-instructors; add Diego → two rows and updated options | Passed |
-| Browser: remove Diego → row and table return to Priya only | Passed |
-| Browser: instructor nav shows only Dashboard and My sessions | Passed |
-| Browser: My sessions lists the co-taught Morning Ballet plus four primary sessions with correct badges | Passed |
-| Browser: Upcoming/Past/All filters (5 upcoming, empty past state) | Passed |
-| Browser: direct API as instructor — `/api/sessions` 403, `/api/classes` 403, `/api/sessions/mine` 200 | Passed |
-| Browser: `/classes` shows Access denied for an instructor | Passed |
-| Browser console errors during co-instructor flows | None |
+| `npm --prefix server run seed` (twice) | First run created 8 missing bookings; rerun created 0; past session and statuses present once |
+| Browser (instructor): `/bookings` | 5 matches, only the co-taught Morning Ballet; scoped class/session options; no Open class link |
+| Browser (instructor): search "priya" | 1 match and the correct row |
+| Browser (instructor): session filter for an unbooked session | 0 matches with empty state; Clear filters restores 5 |
+| Browser (instructor): `/my-sessions` → View bookings | Opens `/bookings?sessionId=…`, preselects the session, shows its 5 bookings |
+| Browser (staff): `/bookings` | 21 matches after seeded and browser-test data, six class options, Open class links, no console errors |
+| Browser (staff): search "Test Booker" | 2 matches (one booked, one cancelled) |
+| Browser (staff): class Power Pilates | 0 matches and empty state; Clear filters restores the list |
+| Browser (staff): status Booked | 7 matches at that point |
+| Browser (staff): sort session soonest | First row becomes the 07 Dec session |
+| Browser (staff): pagination at 10 rows/page | Page 1 of 3, Showing 1–10 of 21; Next → 11–20; Next → 21–21 with Next disabled and Previous enabled |
+| Browser console during Goal 6 flows | No application errors (the only 403 was an explicit test fetch to staff-only `/api/classes`) |
 
 ## Known issues / notes
 
 - JWT in `localStorage` and stateless logout remain documented trade-offs.
-- Instructors cannot view bookings for their sessions yet; Goal 6 adds the
-  cross-session booking list scoped to the sessions the viewer can see.
+- Booking search uses `contains` (leading wildcard), so it does not use a normal
+  name index; a single studio's data volume is small. PostgreSQL case-insensitive
+  matching depends on `DATABASE_PROVIDER=postgresql` (Decision 17).
+- Status sort is alphabetical rather than a custom business order (Decision 16).
+- An instructor asking for a session they do not teach gets an empty page rather
+  than `404`, so the API does not confirm the session exists.
 - Conflict detection considers the primary instructor only, not co-instructors
   (Decision 15).
 - Overlap detection is check-then-write inside a transaction (Decision 11).
@@ -143,7 +162,8 @@ docs.
 
 ## Next action
 
-Wait for `NEXT`. Then implement **Goal 6: finding bookings** only — one
-server-side list across every visible session with text search over member name
-and email, class/session/status filters, sorting and pagination with a total
-count, plus the tests, UI, docs and commit.
+Wait for `NEXT`. Then implement **Goal 7: recurring schedule generation and
+attendance CSV** only — staff choose a class, instructor, room, start time and
+weekly pattern across a date range, the result reports created and skipped
+sessions with conflict reasons, and a session's attendance can be exported as a
+CSV. Include tests, UI, docs, seed updates if useful, and commit.

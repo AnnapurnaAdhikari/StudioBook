@@ -1,14 +1,14 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–5 (accounts, classes, sessions, bookings and
-> co-instructors).
+> Phase 0 and Goals 1–6 (accounts, classes, sessions, bookings, co-instructors
+> and server-side booking search).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, members and the booking screen. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, members, the session booking screen and the studio-wide booking search. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -43,6 +43,7 @@ covered by an automated test.
 | Members | Complete | Name, email and membership expiry; staff-only directory and editing |
 | Bookings | Complete | Booked vs Waitlisted by atomic capacity, expiry rejection, cancellation with FIFO promotion, attendance settlement |
 | Co-instructors | Complete | Staff add/remove any number of instructors per session; instructors see one scoped timetable |
+| Booking search | Complete | One server-side list across every visible session with text search, class/session/status filters, sorting and pagination |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -170,6 +171,38 @@ covered by an automated test.
    with Upcoming/Past/All filters. It is read-only: instructors cannot edit a
    session, manage co-instructors or open the staff schedule (`403`).
 
+## Request path: finding bookings
+
+1. `/bookings` calls `GET /api/bookings` with optional `search`, `classId`,
+   `sessionId`, `status`, `sort`, `direction`, `page` and `pageSize`. Zod
+   validates and coerces the query; empty values mean "no filter".
+2. Visibility is applied inside the database query. Staff see every booking.
+   An instructor is scoped with
+   `session.primaryInstructorId = me OR session.coInstructors.some(instructorId = me)`.
+   The id comes from the verified token, so a forged `sessionId` or `classId`
+   cannot widen the result; an out-of-scope session returns an empty page rather
+   than confirming that it exists.
+3. Text search is an `OR` over member name and email using a `contains` match.
+   SQLite's LIKE is case-insensitive for ASCII; the deployment path adds
+   Prisma's `mode: 'insensitive'` for PostgreSQL (Decisions 16 and 17).
+4. Class, session and status filters are combined with `AND`. Sorting is
+   server-side: `bookedAt`, `status` (alphabetical) or `session` (date then start
+   time), each with `asc`/`desc`. `bookedAt` and id tie-breakers make the order
+   deterministic across pages.
+5. The API runs a `count` and a `findMany` with `skip`/`take`, then returns
+   `bookings`, `pagination` (`page`, `pageSize`, `total`, `totalPages`,
+   `hasNextPage`, `hasPreviousPage`) and the applied `filters`. An out-of-range
+   page is clamped to the last page.
+6. `GET /api/bookings/options` returns the class and session choices scoped the
+   same way, so the dropdowns cannot leak another instructor's schedule.
+7. The page debounces the search box by 300 ms, keeps filters in component
+   state and replaces the table with the server's page. It never downloads the
+   full booking set. A request counter prevents a slow earlier response from
+   overwriting a newer one. The only per-booking action is **Open class** for
+   staff, which links to the existing session management screen.
+8. Reading is allowed to both roles; creating, cancelling and settling remain
+   staff-only and still return `403` for instructors.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -191,6 +224,12 @@ covered by an automated test.
   instructor stays on `Session` and is excluded from the junction.
 - Role checks are repeated on co-instructor assignment even though the UI only
   offers instructor accounts; the client list is a convenience.
+- Booking search is scoped in the query from the authenticated user's id.
+  Instructor result sets and filter options contain only sessions they lead or
+  co-teach; pagination and totals are computed after that scope is applied, so a
+  count cannot reveal hidden bookings.
+- Search, filtering, sorting and pagination are server-side. The browser sends
+  parameters and renders one page; it never receives the full table.
 
 ## What was deliberately not built
 
@@ -206,10 +245,10 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Search, recurring generation, analytics, booking history UI and membership
-  alerts are not implemented yet; they arrive in Goals 6–10. Their tables
-  already exist (see `docs/schema.md`). Basic booking events are written now and
-  gain a read API in Goal 9.
+- Recurring generation, attendance CSV, analytics, booking history UI and
+  membership alerts are not implemented yet; they arrive in Goals 7–10. Their
+  tables already exist (see `docs/schema.md`). Basic booking events are written
+  now and gain a read API in Goal 9.
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

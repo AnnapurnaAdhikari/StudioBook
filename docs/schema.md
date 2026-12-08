@@ -1,9 +1,10 @@
 # Schema
 
 > Living document. This revision covers the schema as created in Phase 0, the
-> session scheduling rules from Goal 3, the booking lifecycle from Goal 4 and the
-> co-instructor junction used from Goal 5. All tables required by the ten goals
-> exist now; the business services that use them are implemented goal by goal.
+> session scheduling rules from Goal 3, the booking lifecycle from Goal 4, the
+> co-instructor junction used from Goal 5 and the booking search indexes used in
+> Goal 6. All tables required by the ten goals exist now; the business services
+> that use them are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -122,8 +123,9 @@ Index: `membershipExpiry` for the alerts query.
 The membership is valid through the expiry date. Booking creation compares
 `membershipExpiry` with the studio's current date, so a member expiring today can
 still book and one expiring yesterday cannot. The member directory is a staff
-surface; instructors get only the member names embedded in their own session
-lists (Goal 5).
+surface. Instructors see only the member names embedded in their own session
+lists (Goal 5) and the member name/email on bookings for sessions they teach
+(Goal 6); they never get the full directory.
 
 ### `Booking`
 
@@ -140,6 +142,16 @@ lists (Goal 5).
 
 Constraints/indexes: unique `(memberId, sessionId, activeSlot)`, `(sessionId, status)`,
 `(memberId)`, `(bookedAt)`, `(activeSlot)`.
+
+**Booking search (Goal 6).** The list filters on `Booking.status`, joins to
+`Session` for `classId`/`sessionId` and the instructor scope, and searches
+`Member.name` / `Member.email` with `contains`. `(sessionId, status)` helps
+status-filtered session reads and `(bookedAt)` supports the default ordering
+without a full sort. A leading-wildcard text search cannot use a normal B-tree
+index on `Member.name`; the dataset for a single studio is small, and a
+PostgreSQL deployment could add a trigram index if search volume justified it.
+Pagination is `COUNT` plus `findMany` with `skip`/`take`, with `bookedAt` and id
+tie-breakers so rows do not repeat or disappear between pages.
 
 **The partial-unique trick.** The brief allows a member to cancel, and does not
 forbid them re-booking later. A plain unique `(memberId, sessionId)` would block

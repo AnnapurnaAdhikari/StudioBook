@@ -1,6 +1,6 @@
 # Submission
 
-> Status: in progress. Phase 0 and Goals 1–5 are complete. Deployment details will
+> Status: in progress. Phase 0 and Goals 1–6 are complete. Deployment details will
 > be filled in during the final submission phase; nothing here claims a live
 > deployment yet.
 
@@ -54,7 +54,7 @@ Additional instructor accounts for co-instructor testing:
 | 3 | Sessions inside classes | Done | Rooms, scheduling, defaults with per-session overrides, room/instructor conflict detection, class detail page; 15 tests |
 | 4 | Booking lifecycle and business rules | Done | Members, Booked vs Waitlisted by atomic capacity, expiry rejection, FIFO promotion, attendance settlement; 18 tests |
 | 5 | Co-instructors | Done | Staff-managed co-instructors per session; every instructor gets one scoped timetable; 8 tests |
-| 6 | Finding bookings | Not started | |
+| 6 | Finding bookings | Done | One server-side list with member name/email search, class/session/status filters, sort by time/status/session, and pagination with totals; instructor scope enforced in the query; 13 tests |
 | 7 | Recurring schedule generation and CSV export | Not started | |
 | 8 | Dashboard and analytics | Not started | |
 | 9 | Immutable booking history | Not started | |
@@ -62,9 +62,9 @@ Additional instructor accounts for co-instructor testing:
 
 ## How much time did you actually spend?
 
-Phase 0 + Goals 1–5: roughly 4 hours 15 minutes of wall-clock work, measured
-from the first scaffold file across the five milestones. The full brief budget
-is 12 hours; actuals will be added as the build continues.
+Phase 0 + Goals 1–6: roughly 5 hours 5 minutes of wall-clock work, measured
+from the first scaffold file across the six milestones. The full brief budget is
+12 hours; actuals will be added as the build continues.
 
 ## What would you do next, with another 12 hours?
 

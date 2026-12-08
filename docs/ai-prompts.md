@@ -79,8 +79,6 @@ brief:
   tokens, deleted user, duplicate email, invalid role escalation, short password,
   stale role claim, and the happy path.
 
-No separate prompt has been issued for Goals 6–10 yet.
-
 ## Goal 2 — classes
 
 ### Prompt
@@ -295,4 +293,69 @@ access to sessions or bookings.
 4. **The schema comment described `bookedCount` as including settled rows.** The
    Goal 4 implementation decrements the counter on settlement, so the comment
    now says `BOOKED` only, matching the guard and tests.
+
+## Goal 6 — finding bookings
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 6 only. The governing
+requirement:
+
+> "One list shows bookings across every session the viewer can see, with a text
+> search over member name and email, filters for class, session and status,
+> sorting by booked time, status or session, and pagination showing the total
+> number of matches. All of this must happen on the server — do not load every
+> booking into the browser and filter there."
+
+Self-imposed constraints: keep one endpoint instead of duplicated staff and
+instructor variants; derive the visible-session scope from the token; keep every
+booking mutation staff-only; preserve the existing single-session call used by
+the booking modal; do every search, filter, sort, count and page slice in the
+database.
+
+### What I got
+
+- `bookingFilterSchema` with optional search/class/session/status, validated
+  sort and direction, coerced page and page size, empty-string handling and
+  strict rejection of unknown parameters.
+- `GET /api/bookings` now returns `bookings`, `pagination` and the applied
+  `filters`. Staff see every session; instructors are scoped in the query to
+  sessions they lead or co-teach. Out-of-range pages clamp to the last page.
+- `GET /api/bookings/options` returns class and session choices under the same
+  scope, so filter dropdowns cannot reveal another instructor's schedule.
+- Booking routes are authenticated for reads; create, cancel and settle remain
+  staff-only.
+- A `/bookings` page for both roles with debounced text search, class/session/
+  status selects, six sort choices, page-size choice, previous/next controls,
+  result counts, filter reset, empty/error states and an **Open class** link for
+  staff.
+- Every instructor timetable row now links to `/bookings?sessionId=…`, which
+  opens the list with that session preselected.
+- 13 tests covering pagination and totals, page clamping, case-insensitive name
+  and email search, combined filters, all sort modes, instructor scoping,
+  out-of-scope sessions, scoped options, read-only instructor access, validation
+  and authentication. Seed data now spans several classes and statuses,
+  including a settled past session.
+
+### What I corrected
+
+1. **Prisma cannot order a relation by two nested fields in one object.** The
+   first session-sort attempt used
+   `{ session: { date, startTime } }` and Prisma rejected it. Split into two
+   orderBy entries; the tie-breakers keep pagination stable.
+2. **My first descending-session expectation was wrong within a session.** I had
+   reversed the rows inside each session; the implementation keeps `bookedAt`
+   ascending as a tie-breaker, which is the documented deterministic behaviour.
+   Corrected the test, not the service.
+3. **A browser wait expected one "Test Booker" match when the demo data had
+   two** (one booked, one cancelled). The search was correct; the assertion was
+   not. Re-ran with the real count.
+4. **Two cosmetic line joins** from earlier edits were cleaned up:
+   `listSessions` and the seed's `firstDemoSession` declaration. No behaviour
+   changed.
+5. **Deliberate choices recorded rather than hidden:** status sorting is
+   alphabetical, out-of-scope instructor sessions return an empty page instead of
+   `404`, and out-of-range pages clamp to the last page (Decision 16).
+
+No separate prompt has been issued for Goals 7–10 yet.
 
