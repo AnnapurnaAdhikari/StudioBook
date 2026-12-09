@@ -73,7 +73,8 @@ const demoClasses = [
 const demoRooms = ['Studio A', 'Studio B', 'Studio C'];
 
 // Memberships are dated relative to the seed run. One member is deliberately
-// expired so the booking rejection rule is easy to demonstrate.
+// expired so the booking rejection rule is easy to demonstrate, and another
+// expires inside the seven-day alert window so the alerts area has content.
 const demoMembers = [
   { name: 'Priya Shah', email: 'priya.shah@example.test', expiryOffset: 45 },
   { name: 'Jonas Weber', email: 'jonas.weber@example.test', expiryOffset: 12 },
