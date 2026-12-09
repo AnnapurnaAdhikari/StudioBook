@@ -295,6 +295,99 @@ async function main() {
     });
   }
 
+  // Older sessions with settled bookings give the Goal 8 dashboard a real
+  // eight-week attendance trend on a fresh database. The seed stays idempotent:
+  // a session is matched by class/date/time and a booking by member + session.
+  const attendanceHistoryPlan = [
+    {
+      dayOffset: -9,
+      title: 'Power Pilates',
+      room: 'Studio B',
+      instructor: 'priya@studio.test',
+      startTime: '18:30',
+      rows: [
+        { memberIndexes: [2, 3], status: 'ATTENDED' },
+        { memberIndexes: [4], status: 'NO_SHOW' },
+        { memberIndexes: [0], status: 'CANCELLED' },
+      ],
+    },
+    {
+      dayOffset: -16,
+      title: 'Sunrise Yoga',
+      room: 'Studio A',
+      instructor: 'diego@studio.test',
+      startTime: '07:30',
+      rows: [
+        { memberIndexes: [1, 2], status: 'ATTENDED' },
+        { memberIndexes: [3], status: 'NO_SHOW' },
+      ],
+    },
+    {
+      dayOffset: -23,
+      title: 'Contemporary Flow',
+      room: 'Studio C',
+      instructor: 'priya@studio.test',
+      startTime: '19:00',
+      rows: [
+        { memberIndexes: [0, 4], status: 'ATTENDED' },
+        { memberIndexes: [1], status: 'NO_SHOW' },
+      ],
+    },
+    {
+      dayOffset: -30,
+      title: 'Morning Ballet',
+      room: 'Studio A',
+      instructor: 'instructor@studio.test',
+      startTime: '09:00',
+      rows: [
+        { memberIndexes: [2, 3, 4], status: 'ATTENDED' },
+        { memberIndexes: [0], status: 'NO_SHOW' },
+      ],
+    },
+    {
+      dayOffset: -37,
+      title: 'Kids Hip Hop',
+      room: 'Studio C',
+      instructor: 'diego@studio.test',
+      startTime: '16:30',
+      rows: [
+        { memberIndexes: [1, 2], status: 'ATTENDED' },
+        { memberIndexes: [3], status: 'CANCELLED' },
+      ],
+    },
+  ];
+
+  const historyEntries = [];
+  console.log('\nAttendance history:');
+  for (const entry of attendanceHistoryPlan) {
+    const date = addDays(todayForMembers, entry.dayOffset);
+    let session = await prisma.session.findFirst({
+      where: {
+        classId: classIds[entry.title],
+        date,
+        startTime: entry.startTime,
+      },
+    });
+    if (!session) {
+      const classRow = classRows.find((row) => row.title === entry.title);
+      session = await prisma.session.create({
+        data: {
+          classId: classIds[entry.title],
+          roomId: roomIds[entry.room],
+          primaryInstructorId: instructorIds[entry.instructor],
+          date,
+          startTime: entry.startTime,
+          duration: classRow.defaultDuration,
+          capacity: classRow.defaultCapacity,
+        },
+      });
+    }
+    historyEntries.push({ session, rows: entry.rows });
+    console.log(
+      `  ${entry.title.padEnd(18)} ${date.toISOString().slice(0, 10)} ${entry.startTime}`,
+    );
+  }
+
   const bookingPlan = [
     { session: sessionsByPlan[0], memberIndexes: [0, 1, 2, 3], status: 'BOOKED' },
     { session: sessionsByPlan[1], memberIndexes: [2, 3], status: 'BOOKED' },
@@ -304,6 +397,15 @@ async function main() {
     { session: pastSession, memberIndexes: [0, 1], status: 'ATTENDED' },
     { session: pastSession, memberIndexes: [2], status: 'NO_SHOW' },
   ];
+  for (const entry of historyEntries) {
+    for (const row of entry.rows) {
+      bookingPlan.push({
+        session: entry.session,
+        memberIndexes: row.memberIndexes,
+        status: row.status,
+      });
+    }
+  }
 
   const baseTime = Date.now();
   let bookingOrder = 0;

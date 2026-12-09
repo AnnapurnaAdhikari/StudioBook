@@ -3,6 +3,7 @@ import { ROLES } from '../constants.js';
 import { HttpError, notFound } from '../utils/httpError.js';
 import { combineDateAndTime, formatDateOnly, toDateOnly } from '../utils/dates.js';
 import { isUniqueConstraintError } from '../utils/prismaErrors.js';
+import { sessionVisibilityWhere } from '../utils/visibility.js';
 
 const ACTIVE_STATUSES = ['BOOKED', 'WAITLISTED'];
 
@@ -61,21 +62,9 @@ async function recordEvent(tx, { bookingId, type, fromStatus, toStatus, actorId 
 }
 
 // Booking visibility mirrors session visibility: staff see everything, while an
-// instructor sees only sessions they lead or co-teach. The id always comes from
-// the verified token, never from the query string.
-function viewerSessionScope(user) {
-  if (!user || user.role === ROLES.STAFF) return {};
-  if (user.role === ROLES.INSTRUCTOR) {
-    return {
-      OR: [
-        { primaryInstructorId: user.id },
-        { coInstructors: { some: { instructorId: user.id } } },
-      ],
-    };
-  }
-  // No valid token can carry another role, but fail closed if one ever does.
-  return { id: '__no_visible_session__' };
-}
+// instructor sees only sessions they lead or co-teach. The shared helper keeps
+// the booking list, its filter options and the dashboard in agreement.
+const viewerSessionScope = sessionVisibilityWhere;
 
 // SQLite's LIKE is case-insensitive for ASCII, while PostgreSQL needs the
 // explicit mode flag. Prisma rejects `mode` on SQLite, so it is only added for

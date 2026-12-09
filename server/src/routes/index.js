@@ -6,6 +6,7 @@ import { roomRouter } from './room.routes.js';
 import { sessionRouter } from './session.routes.js';
 import { memberRouter } from './member.routes.js';
 import { bookingRouter } from './booking.routes.js';
+import { dashboardRouter } from './dashboard.routes.js';
 
 export const apiRouter = Router();
 
@@ -20,3 +21,4 @@ apiRouter.use('/rooms', roomRouter);
 apiRouter.use('/sessions', sessionRouter);
 apiRouter.use('/members', memberRouter);
 apiRouter.use('/bookings', bookingRouter);
+apiRouter.use('/dashboard', dashboardRouter);

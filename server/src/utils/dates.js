@@ -35,6 +35,15 @@ export function addDays(date, days) {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
+// Monday 00:00 UTC of the week containing the given instant. The studio week
+// starts on Monday for attendance reporting; JavaScript's getUTCDay() uses
+// Sunday as 0, hence the +6 shift.
+export function startOfWeek(date = new Date()) {
+  const day = toDateOnly(date);
+  const daysSinceMonday = (day.getUTCDay() + 6) % 7;
+  return addDays(day, -daysSinceMonday);
+}
+
 export function timeToMinutes(time) {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
