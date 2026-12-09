@@ -47,6 +47,20 @@ function serializeBooking(row) {
   };
 }
 
+function serializeEvent(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    fromStatus: row.fromStatus,
+    toStatus: row.toStatus,
+    note: row.note,
+    createdAt: row.createdAt,
+    actor: row.actor
+      ? { id: row.actor.id, name: row.actor.name, role: row.actor.role }
+      : null,
+  };
+}
+
 function sessionStart(session) {
   return combineDateAndTime(session.date, session.startTime);
 }
@@ -415,4 +429,47 @@ export async function settleBooking(id, { status }, actor) {
 
     return serializeBooking(settled);
   });
+}
+
+const eventActorSelect = { select: { id: true, name: true, role: true } };
+
+// Goal 9: one booking's append-only timeline. Staff see every booking; an
+// instructor sees only bookings on sessions they lead or co-teach, and receives
+// the same 404 as an unknown id so the endpoint does not reveal other sessions.
+export async function getBookingHistory(id, user) {
+  const booking = await prisma.booking.findFirst({
+    where: { id, session: viewerSessionScope(user) },
+    include: bookingInclude,
+  });
+  if (!booking) throw notFound('Booking not found');
+
+  const events = await prisma.bookingEvent.findMany({
+    where: { bookingId: id },
+    include: { actor: eventActorSelect },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+
+  return {
+    booking: serializeBooking(booking),
+    timeline: events.map(serializeEvent),
+    immutable: true,
+  };
+}
+
+// Notes are the only timeline entry a user can add after the fact. Existing
+// events are never updated or deleted: this module exposes no such operation
+// and no route accepts an event id.
+export async function addBookingNote(id, { note }, actor) {
+  const booking = await prisma.booking.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!booking) throw notFound('Booking not found');
+
+  const event = await prisma.bookingEvent.create({
+    data: { bookingId: id, type: 'NOTE', note, actorId: actor.id },
+    include: { actor: eventActorSelect },
+  });
+
+  return serializeEvent(event);
 }

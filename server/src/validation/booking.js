@@ -60,3 +60,15 @@ export const settleBookingSchema = z
     }),
   })
   .strict();
+
+// Goal 9: staff notes are appended to the timeline, never edited. Trimming here
+// means a note of only spaces is rejected instead of stored as an empty entry.
+export const bookingNoteSchema = z
+  .object({
+    note: z
+      .string()
+      .trim()
+      .min(1, 'Write a note before saving')
+      .max(1000, 'Notes must be 1000 characters or fewer'),
+  })
+  .strict();

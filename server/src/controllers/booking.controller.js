@@ -1,6 +1,8 @@
 import {
+  addBookingNote,
   cancelBooking,
   createBooking,
+  getBookingHistory,
   listBookingOptions,
   listBookings,
   settleBooking,
@@ -47,4 +49,14 @@ export async function cancel(req, res) {
 export async function settle(req, res) {
   const booking = await settleBooking(req.params.id, req.body, req.user);
   res.json({ booking });
+}
+
+export async function history(req, res) {
+  const result = await getBookingHistory(req.params.id, req.user);
+  res.json(result);
+}
+
+export async function addNote(req, res) {
+  const event = await addBookingNote(req.params.id, req.body, req.user);
+  res.status(201).json({ event });
 }

@@ -112,7 +112,7 @@ const ACTIVE_SEED_STATUSES = ['BOOKED', 'WAITLISTED'];
 // Idempotent demo booking. Status changes are recorded as events so the Goal 9
 // history has a believable starting point, while reruns leave existing rows
 // untouched (including their original timestamps).
-async function ensureDemoBooking({ memberId, sessionId, status, bookedAt }) {
+async function ensureDemoBooking({ memberId, sessionId, status, bookedAt, actorId }) {
   const existing = await prisma.booking.findFirst({
     where: { memberId, sessionId },
   });
@@ -136,6 +136,7 @@ async function ensureDemoBooking({ memberId, sessionId, status, bookedAt }) {
       bookingId: booking.id,
       type: 'CREATED',
       toStatus: active ? status : 'BOOKED',
+      actorId,
     },
   });
   if (!active) {
@@ -145,6 +146,7 @@ async function ensureDemoBooking({ memberId, sessionId, status, bookedAt }) {
         type: 'STATUS_CHANGED',
         fromStatus: 'BOOKED',
         toStatus: status,
+        actorId,
       },
     });
   }
@@ -152,9 +154,10 @@ async function ensureDemoBooking({ memberId, sessionId, status, bookedAt }) {
 }
 
 async function main() {
+  let staffUser = null;
   for (const demo of demoUsers) {
     const passwordHash = await hashPassword(demo.password);
-    await prisma.user.upsert({
+    const user = await prisma.user.upsert({
       where: { email: demo.email },
       update: {
         name: demo.name,
@@ -168,6 +171,7 @@ async function main() {
         passwordHash,
       },
     });
+    if (demo.role === 'STAFF') staffUser = user;
     console.log(`  ${demo.role.padEnd(10)} ${demo.email}`);
   }
 
@@ -421,6 +425,7 @@ async function main() {
         sessionId: entry.session.id,
         status: entry.status,
         bookedAt: new Date(baseTime - (bookingPlan.length * 4 - bookingOrder) * 60 * 1000),
+        actorId: staffUser?.id,
       });
       if (created) createdBookings += 1;
     }
@@ -441,6 +446,32 @@ async function main() {
   console.log(
     `\nBookings: ${createdBookings} created across ${touchedSessionIds.length} sessions (existing bookings kept)`,
   );
+
+  // A staff note on the first session makes the append-only timeline visible in
+  // the demo. Reruns keep the existing note instead of duplicating it.
+  if (staffUser && sessionsByPlan[0]) {
+    const noteTarget = await prisma.booking.findFirst({
+      where: { sessionId: sessionsByPlan[0].id },
+      orderBy: [{ bookedAt: 'asc' }, { id: 'asc' }],
+      include: { member: { select: { name: true } } },
+    });
+    if (noteTarget) {
+      const existingNote = await prisma.bookingEvent.findFirst({
+        where: { bookingId: noteTarget.id, type: 'NOTE' },
+      });
+      if (!existingNote) {
+        await prisma.bookingEvent.create({
+          data: {
+            bookingId: noteTarget.id,
+            type: 'NOTE',
+            note: `${noteTarget.member.name} asked to be near the mirror for this class.`,
+            actorId: staffUser.id,
+          },
+        });
+        console.log(`  noted    ${noteTarget.member.name} on the first session`);
+      }
+    }
+  }
 
   // Give the instructor timetable a co-taught example out of the box.
   console.log('\nCo-instructors:');

@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import {
+  addNote,
   cancel,
   create,
+  history,
   index,
   options,
   settle,
@@ -10,6 +12,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { ROLES } from '../constants.js';
 import {
+  bookingNoteSchema,
   createBookingSchema,
   settleBookingSchema,
 } from '../validation/booking.js';
@@ -23,6 +26,16 @@ bookingRouter.use(requireAuth);
 
 bookingRouter.get('/options', asyncHandler(options));
 bookingRouter.get('/', asyncHandler(index));
+
+// Goal 9: the timeline is readable by anyone who can see the booking and notes
+// can only be appended by staff. No event update or delete route exists.
+bookingRouter.get('/:id/history', asyncHandler(history));
+bookingRouter.post(
+  '/:id/notes',
+  requireRole(ROLES.STAFF),
+  validate(bookingNoteSchema),
+  asyncHandler(addNote),
+);
 
 bookingRouter.post(
   '/',
