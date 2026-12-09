@@ -3,9 +3,9 @@
 > Living document. This revision covers the schema as created in Phase 0, the
 > session scheduling rules from Goal 3, the booking lifecycle from Goal 4, the
 > co-instructor junction used in Goal 5, the booking search indexes used in Goal
-> 6 and the recurring generation and attendance CSV behaviour from Goal 7. All
-> tables required by the ten goals exist now; the business services that use them
-> are implemented goal by goal.
+> 6, the recurring generation and attendance CSV behaviour from Goal 7 and the
+> dashboard reads from Goal 8. All tables required by the ten goals exist now;
+> the business services that use them are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -169,6 +169,19 @@ index on `Member.name`; the dataset for a single studio is small, and a
 PostgreSQL deployment could add a trigram index if search volume justified it.
 Pagination is `COUNT` plus `findMany` with `skip`/`take`, with `bookedAt` and id
 tie-breakers so rows do not repeat or disappear between pages.
+
+**Dashboard analytics (Goal 8).** No table was added. Headline counts use
+`Session.date`, `Booking.bookedAt`, `Booking.status` and the existing
+`(sessionId, status)` and `(bookedAt)` indexes. Status and per-session counts are
+`groupBy` queries; the per-session rows are rolled up to classes in the service
+because Prisma cannot group by a relation field. Weekly attendance fetches only
+`ATTENDED`/`NO_SHOW`/`CANCELLED` bookings whose session date lies in the
+eight-week window, then buckets them by Monday in the service. All dashboard
+queries apply the same instructor session scope as the booking list, so an
+instructor's counts never include another instructor's sessions. The small
+per-studio volume means these are ordinary aggregate reads; a larger deployment
+would add a covering index on `(sessionId, status, bookedAt)` or a nightly
+summary table.
 
 **The partial-unique trick.** The brief allows a member to cancel, and does not
 forbid them re-booking later. A plain unique `(memberId, sessionId)` would block

@@ -422,5 +422,61 @@ keep generation and export staff-only.
    days; an existing class/date/time is a `DUPLICATE` skip so reruns are
    idempotent; CSV includes every status and is staff-only (Decision 18 and 19).
 
-No separate prompt has been issued for Goals 8–10 yet.
+## Goal 8 — the dashboard and analytics
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 8 only. The governing
+requirement:
+
+> "A landing view shows headline numbers — sessions today, bookings made today,
+> no-shows this week, and members currently waitlisted. It also breaks bookings
+> down by status and by class, and charts attendance per week over the last eight
+> weeks."
+
+Self-imposed constraints: compute every number on the server from live data; make
+the dashboard role-aware without exposing another instructor's sessions; keep the
+four headline definitions explicit and tested; avoid adding a charting dependency
+for eight columns; keep the existing booking page as the drill-down target.
+
+### What I got
+
+- `GET /api/dashboard`, authenticated for both roles:
+  - four headline numbers (sessions today, bookings created today, no-shows on
+    sessions in the current Monday-based week, distinct waitlisted members)
+  - `byStatus` with all five statuses zero-filled, and `byClass` rolled up from
+    per-session `groupBy` counts
+  - eight attendance buckets (current week plus the previous seven) with
+    attended, no-show and cancelled totals
+  - a `scope` object and reporting period, both derived from the verified token.
+- Shared `sessionVisibilityWhere` helper so the booking list and dashboard use
+  identical instructor scoping.
+- A redesigned landing page with four linked stat cards, a dependency-free
+  stacked bar chart, status bars, a class breakdown with archived badges, quick
+  links and an account summary.
+- Booking-page support for `?status=` and `?classId=` so the dashboard can open a
+  pre-filtered result list.
+- Richer seed data: five older sessions with settled bookings spread across the
+  reporting window, so a fresh database shows a real attendance trend.
+- 6 tests covering authentication, empty data, headline numbers, status/class
+  breakdown, weekly bucketing (including exclusion outside the window) and
+  role scoping for a primary instructor, a co-instructor and an outsider.
+
+### What I corrected
+
+1. **A race in browser verification.** The first check read the booking page
+   immediately after its heading appeared, before the first request had
+   populated the table, and I briefly misread the empty table as a broken deep
+   link. Waiting for the actual match count showed both `?status=` and
+   `?classId=` working.
+2. **An async value crossed the tool boundary.** A dashboard inspection returned
+   an unawaited promise, so the API section was undefined. Re-ran the evaluation
+   with `await` and confirmed the instructor payload directly.
+3. **Deliberate definitions recorded:** bookings-made-today uses creation time,
+   waitlisted members are distinct, weeks start Monday and include the current
+   week, and an instructor's dashboard is scoped rather than hidden (Decision 20).
+4. **Chart choice recorded:** plain layout bars instead of a chart library, with
+   deep links into the filtered booking list (Decision 21).
+
+No separate prompt has been issued for Goals 9–10 yet.
 

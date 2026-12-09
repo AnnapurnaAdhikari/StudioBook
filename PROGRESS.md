@@ -5,8 +5,8 @@
 
 ## Current phase
 
-Phase 0 complete. Goals 1–7 complete. **Stopped and waiting for `NEXT` before
-starting Goal 8.**
+Phase 0 complete. Goals 1–8 complete. **Stopped and waiting for `NEXT` before
+starting Goal 9.**
 
 ## Completed goals
 
@@ -20,12 +20,12 @@ starting Goal 8.**
 | 5 | Co-instructors | Done — 8 tests, UI verified, staff assignment and instructor timetable |
 | 6 | Finding bookings | Done — 13 tests, UI verified, server-side search/filter/sort/pagination |
 | 7 | Recurring generation and attendance CSV | Done — 11 tests, UI verified, per-date skip report and authenticated CSV download |
+| 8 | Dashboard and analytics | Done — 6 tests, both roles browser-verified, scoped headline numbers, breakdowns and eight-week chart |
 
 ## Pending goals
 
 | # | Goal | Status |
 |---|------|--------|
-| 8 | Dashboard and analytics | Not started |
 | 9 | Immutable booking history | Not started |
 | 10 | Expiring membership alerts | Not started |
 | — | Deployment and final submission | Not started |
@@ -72,12 +72,40 @@ starting Goal 8.**
   time/status/session, page-size choice and pagination with totals. Instructors
   see only bookings on sessions they lead or co-teach, including scoped filter
   options. Read-only for instructors; staff can jump to the class screen.
-- Seeded demo users, five classes, three rooms, 11 upcoming sessions plus a
-  recent past session, six members (one expired), bookings across several
-  classes and statuses (BOOKED, CANCELLED, ATTENDED, NO_SHOW), four demo
-  bookings on the first session, and two co-taught sessions.
+- Dashboard at `/` for both roles: sessions today, bookings created today,
+  no-shows this week and distinct waitlisted members, plus bookings by status,
+  bookings by class and an eight-week attendance chart. Every number comes from
+  `GET /api/dashboard`; staff see the studio, instructors see only their own
+  sessions. Stat cards and class rows deep-link into the filtered booking list.
+- Seeded demo users, five classes, three rooms, 11 upcoming sessions plus six
+  recent past sessions with settled bookings across the eight-week window, six
+  members (one expired), bookings across several classes and all five statuses,
+  four demo bookings on the first session, and two co-taught sessions.
 
 ## Files created/modified
+
+### Goal 8 additions
+- Server
+  - `server/src/utils/visibility.js` (shared staff/instructor session scope)
+  - `server/src/utils/dates.js` (`startOfWeek`, Monday 00:00 UTC)
+  - `server/src/services/dashboard.service.js` (headline counts, breakdowns,
+    eight-week attendance buckets)
+  - `server/src/controllers/dashboard.controller.js`
+  - `server/src/routes/dashboard.routes.js` (`GET /api/dashboard`, authenticated)
+  - `server/src/routes/index.js` (route mount)
+  - `server/src/services/booking.service.js` (uses the shared visibility helper)
+  - `server/prisma/seed.js` (five older sessions with settled bookings)
+  - `server/tests/dashboard.test.js` (6 tests)
+- Client
+  - `client/src/pages/DashboardPage.jsx` (analytics landing view)
+  - `client/src/components/dashboard/StatCard.jsx`
+  - `client/src/components/dashboard/AttendanceChart.jsx`
+  - `client/src/api/dashboard.js`
+  - `client/src/pages/BookingsPage.jsx` (read `status` and `classId` deep links)
+- Docs
+  - `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`,
+    `docs/decisions.md` (Decisions 20 and 21), `docs/ai-prompts.md`
+  - `PROGRESS.md`, `SUBMISSION.md`
 
 ### Goal 7 additions
 - Server
@@ -114,12 +142,14 @@ co-instructors, booking search and docs.
   `Booking`, `BookingEvent`, `MembershipAlertDismissal`.
 - Seeded: staff@studio.test, instructor@studio.test, priya@studio.test,
   diego@studio.test; classes Morning Ballet, Power Pilates, Contemporary Flow,
-  Sunrise Yoga, Kids Hip Hop; rooms Studio A/B/C; 11 upcoming sessions plus a
-  past Morning Ballet; six members; bookings across Morning Ballet, Power
-  Pilates, Sunrise Yoga and Contemporary Flow with BOOKED, CANCELLED, ATTENDED
-  and NO_SHOW rows; Priya and Diego co-teach two sessions.
-- No schema migration was needed in Goals 5–7. Recurring patterns are expanded
-  into ordinary `Session` rows; attendance CSV is derived at request time.
+  Sunrise Yoga, Kids Hip Hop; rooms Studio A/B/C; 11 upcoming sessions plus six
+  recent past sessions (five older history sessions with settled bookings); six
+  members; bookings across Morning Ballet, Power Pilates, Sunrise Yoga, Kids Hip
+  Hop and Contemporary Flow with all five statuses; Priya and Diego co-teach two
+  sessions.
+- No schema migration was needed in Goals 5–8. Recurring patterns are expanded
+  into ordinary `Session` rows; attendance CSV is derived at request time; the
+  dashboard aggregates existing `Session` and `Booking` rows and adds no table.
 - Browser tests have added local-only data: `Test Booker`, `Jordan Blake`,
   extra sessions on 7/20 Dec and earlier. These are not seed records. The Goal 7
   temporary generation/conflict sessions were deleted after verification.
@@ -128,15 +158,14 @@ co-instructors, booking search and docs.
 
 | Command / check | Result |
 |-----------------|--------|
-| `npm --prefix server test` | 8 files, **93 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11) |
+| `npm --prefix server test` | 9 files, **99 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6) |
 | `npm --prefix client run build` | Production build succeeded |
-| Browser (staff): class detail | Generate schedule and per-session CSV actions render; no console errors |
-| Browser (staff): recurring modal | Sunrise Yoga, 4–18 Jan 2027, Mondays, 09:00, Studio A, Marcus Lee; preview reported 3 dates |
-| Browser (staff): generation result | Created 2 (04 and 18 Jan), skipped 1 (11 Jan) with both ROOM and INSTRUCTOR conflicts against a pre-created Power Pilates session; class table refreshed to 4 rows |
-| Browser (staff): CSV API | 200, `text/csv; charset=utf-8`, `attachment; filename="attendance-morning-ballet-2026-12-07-0800.csv"`, header plus ATTENDED and NO_SHOW rows |
-| Browser (staff): CSV button | Clicking CSV on the 07 Dec session produced the toast “Attendance for 07 Dec 2026 at 08:00 was exported.” |
-| Browser console during Goal 7 flows | No application errors |
-| Cleanup | The three temporary 2027 sessions were deleted through the API; no bookings were attached |
+| Browser (staff): dashboard | Four headline cards rendered (2 sessions today, 29 bookings today, 2 no-shows, 0 waitlisted at that moment), status bars and class breakdown populated, eight-week chart showed activity from 02 Nov to 07 Dec; no console errors |
+| Browser (staff): deep links | `/bookings?status=NO_SHOW` returned 7 matches with the status filter selected; `/bookings?classId=<Morning Ballet>` returned 26 matches with the class selected |
+| Browser (instructor): dashboard | Scope label “Your sessions”; 1 session today, 12 bookings today, 1 no-show, 22 bookings in Morning Ballet only; the same payload was confirmed through `/api/dashboard` |
+| Browser: session restore | Staff token restored and the studio-wide dashboard reloaded cleanly |
+| Browser console during Goal 8 flows | No application errors |
+| Seed | Rerunnable; five older sessions and their settled bookings were added, and the dashboard reflected them immediately |
 
 ## Known issues / notes
 
@@ -161,15 +190,19 @@ co-instructors, booking search and docs.
 - Bookings can be created for a session that has already started; stale waitlist
   rows are not auto-expired (Decision 13).
 - Studio timezone is effectively UTC and DST is not modelled (Decision 10).
+  Dashboard weeks therefore start Monday 00:00 UTC and include the current week.
 - Rooms cannot be archived or renamed from the UI yet.
-- The dashboard is still a placeholder until Goal 8.
+- Dashboard metrics are recomputed per request with aggregate queries. That is
+  cheap for one studio; a larger deployment would want scheduled summary tables
+  (Decision 20). Status/class breakdowns cover all visible bookings, while the
+  headline numbers use the specific windows documented above.
 - PostgreSQL deployment is prepared but not exercised yet.
 - Browser accessibility snapshots are truncated in this environment; DOM
   inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-Wait for `NEXT`. Then implement **Goal 8: dashboard and analytics** only — the
-landing view with sessions today, bookings made today, no-shows this week and
-members currently waitlisted, a status/class breakdown, and an eight-week
-attendance chart. Include tests, UI, docs, seed updates if useful, and commit.
+Wait for `NEXT`. Then implement **Goal 9: immutable booking history** only — a
+per-booking timeline showing creation, every status change with old/new status
+and actor, and staff notes, with no update or delete path for existing events.
+Include tests, UI, docs and a commit.

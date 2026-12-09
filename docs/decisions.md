@@ -336,3 +336,53 @@
   Instructors cannot download attendance under this decision; they also cannot
   settle bookings, so the export stays with the role that owns attendance.
 
+## Decision 20 — One server-side dashboard with explicit metric definitions
+
+- **Chose:** `GET /api/dashboard` returns the four headline numbers, a
+  status/class breakdown and eight weekly attendance buckets, all computed from
+  the database in one request. Staff see the studio; an instructor is scoped to
+  sessions they lead or co-teach using the same helper as the booking list.
+  Definitions are fixed: sessions today means sessions dated today; bookings
+  made today means rows whose `bookedAt` falls today regardless of current
+  status; no-shows this week means `NO_SHOW` bookings on sessions in the current
+  Monday–Sunday UTC week; waitlisted members counts distinct members with a
+  `WAITLISTED` booking. Status and class breakdowns cover all visible bookings.
+  Weekly attendance includes the current week plus the seven before it and
+  tracks attended, no-show and cancelled rows.
+- **Rejected:** Separate staff and instructor endpoints, client-side aggregation,
+  a cached report table, and silently counting the same member once per waitlist
+  row.
+- **Why:** "Bookings made today" is naturally about creation time, not whether the
+  booking is still booked, so counting current status would lose history. Making
+  membership distinct avoids inflating the number when one member waits on two
+  sessions. Deriving the scope from the token means an instructor cannot request
+  another instructor's numbers by changing a query parameter, and sharing the
+  booking-list visibility helper keeps the two surfaces consistent. Computing on
+  demand means the landing view never shows a stale cached total.
+- **Trade-off:** Every dashboard load runs several aggregate queries. That is
+  comfortably cheap for one studio and keeps the implementation simple; a
+  multi-year, multi-studio deployment would want summary tables or scheduled
+  rollups. Weeks are Monday-based UTC because the studio timezone is UTC (Decision
+  10), so a browser in another timezone still sees the studio's reporting week
+  rather than its own.
+
+## Decision 21 — A dependency-free chart and deep links into the booking list
+
+- **Chose:** Render the eight-week attendance trend as stacked flex bars with
+  Tailwind classes and expose each week's counts in the element title. The four
+  stat cards and class rows link into `/bookings` with `?status=` or
+  `?classId=` filters. No charting package was added.
+- **Rejected:** Adding Recharts/Chart.js, a hand-rolled SVG chart, and leaving the
+  dashboard tiles as dead numbers.
+- **Why:** The chart only needs eight stacked columns; a library would add bundle
+  weight and API surface for a single small visual. Plain layout elements match
+  the rest of the design system, work at every breakpoint and stay readable to
+  screen readers through the labelled chart region. Deep links turn the headline
+  numbers into a starting point for the task the viewer is about to do, and the
+  booking page validates the filter before sending it so a hand-edited URL
+  cannot inject an unsupported status.
+- **Trade-off:** The chart has native hover titles rather than custom tooltips,
+  and it is not interactive (no click-to-filter per week). If weekly drill-down
+  becomes important, the same API data already supports a richer chart without a
+  server change.
+

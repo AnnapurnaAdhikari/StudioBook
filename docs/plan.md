@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–7. Later sections will be filled in as those goals happen.
+> Goals 1–8. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -53,6 +53,7 @@ booking rules over polish.
 | Goal 5 — co-instructors | 60–75 min | ~45 min including tests, UI and docs | Junction service, scoped `/api/sessions/mine`, staff co-teach modal, instructor timetable, 8 tests and seeded co-taught sessions |
 | Goal 6 — booking search | 60–75 min | ~50 min including tests, UI and docs | Server-side search/filter/sort/pagination, scoped options endpoint, studio-wide bookings page, 13 tests and varied seed bookings |
 | Goal 7 — recurring generation and CSV | 60–90 min | ~50 min including tests, UI and docs | Weekday recurrence over a date range with per-date conflict reporting, idempotent duplicates, attendance CSV download, 11 tests and browser verification |
+| Goal 8 — dashboard and analytics | 60–90 min | ~45 min including tests, UI, seed history and docs | One scoped analytics endpoint, four headline numbers, status/class breakdowns, an eight-week attendance chart, 6 tests, richer seed history and browser verification for both roles |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -87,4 +88,10 @@ brief; they are out of scope until all ten goals and deployment are done.
 - Attendance CSV is generated on demand and includes every booking, so a
   session with a very large booking history produces a proportionally larger
   response. A single studio session does not approach that scale.
+- The dashboard runs several aggregate queries per request instead of caching a
+  report. At one studio's volume this is cheap and always current; a much larger
+  deployment would need a summary table or scheduled rollups and a wider
+  covering index. The metric definitions (creation date vs current status,
+  Monday-based weeks, distinct waitlisted members) are fixed in Decision 20 so
+  the numbers cannot drift.
 - Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.

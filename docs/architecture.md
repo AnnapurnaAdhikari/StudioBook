@@ -1,14 +1,15 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–7 (accounts, classes, sessions, bookings, co-instructors,
-> server-side booking search, recurring generation and attendance CSV).
+> Phase 0 and Goals 1–8 (accounts, classes, sessions, bookings, co-instructors,
+> server-side booking search, recurring generation, attendance CSV and the
+> dashboard).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -46,6 +47,7 @@ covered by an automated test.
 | Booking search | Complete | One server-side list across every visible session with text search, class/session/status filters, sorting and pagination |
 | Recurring generation | Complete | Staff repeat one class/instructor/room/time across selected weekdays and a date range; the batch reports created and skipped sessions with conflict reasons |
 | Attendance CSV | Complete | Staff download a session's bookings with member, contact, status and timestamps as an escaped CSV file |
+| Dashboard | Complete | Landing view with four role-scoped headline numbers, status and class breakdowns, and an eight-week attendance chart; all metrics computed server-side |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -256,6 +258,36 @@ covered by an automated test.
 6. Export is staff-only, matching the booking and settlement surfaces. An
    instructor token receives `403`; an unknown session returns `404`.
 
+## Request path: loading the dashboard
+
+1. The dashboard is the authenticated landing route. On mount it calls
+   `GET /api/dashboard` through the shared Axios client. The route requires a
+   valid token but no particular role.
+2. The service derives visibility from the verified user. Staff receive
+   studio-wide numbers; an instructor is scoped to sessions they lead or
+   co-teach with the same `sessionVisibilityWhere` helper used by the booking
+   list. The browser never sends a user or scope id.
+3. Four headline counts are computed in the database: sessions dated today,
+   booking rows created today, `NO_SHOW` bookings on sessions in the current
+   Monday–Sunday week, and distinct members with a `WAITLISTED` booking.
+   "Bookings made today" counts creation, not current state, so a booking
+   created and cancelled later the same day still counts.
+4. Two breakdowns are returned. Status uses a server-side `groupBy` on
+   `Booking.status` and is zero-filled in a fixed order. Class grouping happens
+   per session first, because Prisma cannot group by a relation field, then rolls
+   the per-session counts up to the class.
+5. Attendance is bucketed into the last eight Monday-based UTC weeks, including
+   the current week. Only bookings whose session date falls inside the window
+   are fetched, and the rows are counted into `attended`, `noShow` and
+   `cancelled` per bucket in the service. Weeks with no activity are returned
+   with zeros rather than omitted.
+6. The landing page renders four linked stat cards, a stacked attendance chart
+   built with plain layout elements (no charting dependency), status bars and a
+   class list. Stat-card links deep-link into the booking search with
+   `?status=` or `?classId=`, which the booking page reads on mount.
+7. Every metric is recomputed on each request. There is no cached report table
+   to go stale, and no metric is calculated from data the browser already has.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -289,6 +321,12 @@ covered by an automated test.
 - CSV export is authenticated, staff-only and generated from the database. It
   quotes every cell that needs it and neutralises spreadsheet formulas in text
   fields.
+- Dashboard visibility is applied inside every count and group query. An
+  instructor sees headline totals, status/class splits and weekly attendance for
+  their own sessions only; no endpoint accepts a scope id from the client.
+- Dashboard links into the booking search use filters that the booking page
+  validates before sending, but the server remains the authority on what the
+  viewer may see.
 
 ## What was deliberately not built
 
@@ -304,9 +342,9 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Analytics, booking history UI and membership alerts are not implemented yet;
-  they arrive in Goals 8–10. Their tables already exist (see `docs/schema.md`).
-  Basic booking events are written now and gain a read API in Goal 9.
+- Booking history UI and membership alerts are not implemented yet; they arrive
+  in Goals 9–10. Their tables already exist (see `docs/schema.md`). Basic booking
+  events are written now and gain a read API in Goal 9.
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint
