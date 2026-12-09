@@ -6,7 +6,7 @@
 
 ## Links
 
-- **GitHub repository:** pending — no remote configured yet
+- **GitHub repository:** https://github.com/AnnapurnaAdhikari/StudioBook
 - **Live application:** pending — not deployed yet
 
 ## Notes for the reviewer
