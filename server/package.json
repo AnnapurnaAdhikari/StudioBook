@@ -13,7 +13,9 @@
     "db:reset": "prisma db push --force-reset",
     "db:prepare-postgres": "node scripts/prepare-postgres-schema.mjs",
     "db:push:postgres": "node scripts/prepare-postgres-schema.mjs --push",
-    "prisma:generate": "prisma generate"
+    "prisma:generate": "prisma generate",
+    "prisma:generate:postgres": "prisma generate --schema prisma/schema.postgres.prisma",
+    "deploy:build": "node scripts/prepare-postgres-schema.mjs && prisma generate --schema prisma/schema.postgres.prisma && prisma db push --schema prisma/schema.postgres.prisma --skip-generate && node prisma/seed.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

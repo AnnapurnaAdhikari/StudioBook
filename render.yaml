@@ -1,0 +1,45 @@
+# Render Blueprint — one free web service plus one free Render Postgres database.
+# The Node process serves both /api and the built React app from the same origin,
+# so the deployment needs no separate static host or API base URL.
+#
+# The browser origin defaults to RENDER_EXTERNAL_URL (see server/src/config/env.js).
+# Set CLIENT_ORIGIN explicitly only when using a custom domain.
+#
+# Deploy: Render Dashboard -> New -> Blueprint -> select this repository.
+# Free services sleep after inactivity and the free database expires after 30
+# days; see docs/deployment.md and SUBMISSION.md for the recorded trade-offs.
+
+services:
+  - type: web
+    name: studiobook
+    runtime: node
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    # NODE_ENV=production makes npm omit dev dependencies by default, but the
+    # client build and Prisma CLI both need them, so every install includes them.
+    buildCommand: >-
+      npm ci --include=dev &&
+      npm --prefix server ci --include=dev &&
+      npm --prefix client ci --include=dev &&
+      npm --prefix client run build &&
+      npm --prefix server run deploy:build
+    startCommand: npm --prefix server start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PROVIDER
+        value: postgresql
+      - key: DATABASE_URL
+        fromDatabase:
+          name: studiobook-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: studiobook-db
+    plan: free
+    region: oregon
+    databaseName: studiobook
+    user: studiobook
