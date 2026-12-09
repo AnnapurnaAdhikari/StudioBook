@@ -5,8 +5,8 @@
 
 ## Current phase
 
-Phase 0 complete. Goals 1–8 complete. **Stopped and waiting for `NEXT` before
-starting Goal 9.**
+Phase 0 complete. Goals 1–9 complete. **Stopped and waiting for `NEXT` before
+starting Goal 10.**
 
 ## Completed goals
 
@@ -21,12 +21,12 @@ starting Goal 9.**
 | 6 | Finding bookings | Done — 13 tests, UI verified, server-side search/filter/sort/pagination |
 | 7 | Recurring generation and attendance CSV | Done — 11 tests, UI verified, per-date skip report and authenticated CSV download |
 | 8 | Dashboard and analytics | Done — 6 tests, both roles browser-verified, scoped headline numbers, breakdowns and eight-week chart |
+| 9 | Immutable booking history | Done — 8 tests, both roles browser-verified, append-only timeline, staff notes, no mutation route |
 
 ## Pending goals
 
 | # | Goal | Status |
 |---|------|--------|
-| 9 | Immutable booking history | Not started |
 | 10 | Expiring membership alerts | Not started |
 | — | Deployment and final submission | Not started |
 
@@ -77,12 +77,36 @@ starting Goal 9.**
   bookings by class and an eight-week attendance chart. Every number comes from
   `GET /api/dashboard`; staff see the studio, instructors see only their own
   sessions. Stat cards and class rows deep-link into the filtered booking list.
+- Booking history at `/bookings` → **History** for both roles: an append-only
+  timeline of creation, every status change with old/new status and actor, and
+  staff notes. Staff can append a note; instructors read only. The API exposes no
+  route that can edit or delete an event.
 - Seeded demo users, five classes, three rooms, 11 upcoming sessions plus six
   recent past sessions with settled bookings across the eight-week window, six
   members (one expired), bookings across several classes and all five statuses,
-  four demo bookings on the first session, and two co-taught sessions.
+  four demo bookings on the first session, a demo staff note, and two co-taught
+  sessions.
 
 ## Files created/modified
+
+### Goal 9 additions
+- Server
+  - `server/src/services/booking.service.js` (`getBookingHistory`,
+    `addBookingNote`, event serialisation with sanitised actor)
+  - `server/src/controllers/booking.controller.js` (`history`, `addNote`)
+  - `server/src/routes/booking.routes.js` (`GET /:id/history`,
+    staff-only `POST /:id/notes`)
+  - `server/src/validation/booking.js` (`bookingNoteSchema`, trimmed 1–1000)
+  - `server/prisma/seed.js` (actor on seeded events, one idempotent demo note)
+  - `server/tests/booking-history.test.js` (8 tests)
+- Client
+  - `client/src/components/bookings/BookingHistoryModal.jsx`
+  - `client/src/pages/BookingsPage.jsx` (History action on every row)
+  - `client/src/api/bookings.js` (`fetchBookingHistory`, `addBookingNote`)
+- Docs
+  - `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`,
+    `docs/decisions.md` (Decisions 22 and 23), `docs/ai-prompts.md`
+  - `PROGRESS.md`, `SUBMISSION.md`
 
 ### Goal 8 additions
 - Server
@@ -146,10 +170,12 @@ co-instructors, booking search and docs.
   recent past sessions (five older history sessions with settled bookings); six
   members; bookings across Morning Ballet, Power Pilates, Sunrise Yoga, Kids Hip
   Hop and Contemporary Flow with all five statuses; Priya and Diego co-teach two
-  sessions.
-- No schema migration was needed in Goals 5–8. Recurring patterns are expanded
+  sessions; seeded status events carry the staff actor and one demo staff note is
+  added once.
+- No schema migration was needed in Goals 5–9. Recurring patterns are expanded
   into ordinary `Session` rows; attendance CSV is derived at request time; the
-  dashboard aggregates existing `Session` and `Booking` rows and adds no table.
+  dashboard aggregates existing `Session` and `Booking` rows; the booking
+  timeline uses the `BookingEvent` table created in Phase 0.
 - Browser tests have added local-only data: `Test Booker`, `Jordan Blake`,
   extra sessions on 7/20 Dec and earlier. These are not seed records. The Goal 7
   temporary generation/conflict sessions were deleted after verification.
@@ -158,14 +184,15 @@ co-instructors, booking search and docs.
 
 | Command / check | Result |
 |-----------------|--------|
-| `npm --prefix server test` | 9 files, **99 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6) |
+| `npm --prefix server test` | 10 files, **107 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6, booking-history 8) |
 | `npm --prefix client run build` | Production build succeeded |
-| Browser (staff): dashboard | Four headline cards rendered (2 sessions today, 29 bookings today, 2 no-shows, 0 waitlisted at that moment), status bars and class breakdown populated, eight-week chart showed activity from 02 Nov to 07 Dec; no console errors |
-| Browser (staff): deep links | `/bookings?status=NO_SHOW` returned 7 matches with the status filter selected; `/bookings?classId=<Morning Ballet>` returned 26 matches with the class selected |
-| Browser (instructor): dashboard | Scope label “Your sessions”; 1 session today, 12 bookings today, 1 no-show, 22 bookings in Morning Ballet only; the same payload was confirmed through `/api/dashboard` |
-| Browser: session restore | Staff token restored and the studio-wide dashboard reloaded cleanly |
-| Browser console during Goal 8 flows | No application errors |
-| Seed | Rerunnable; five older sessions and their settled bookings were added, and the dashboard reflected them immediately |
+| Browser (staff): booking history | Opened History on a cancelled booking; modal showed the booked/cancelled times, the append-only notice, and CREATED → STATUS_CHANGED events with old/new status |
+| Browser (staff): add note | Typed and submitted a note; toast “Note added to Luis Romero.” appeared and a new STAFF NOTE entry showed the note plus “By Ava Thompson · Studio staff” |
+| Browser (instructor): booking history | Scoped list showed 22 matches (only Marcus's sessions); the history was read-only with “Instructors can read this timeline. Only studio staff can add notes.” and no textarea or Add note button |
+| Browser: session restore | Staff token restored; the studio-wide list returned to 50 matches |
+| Browser console during Goal 9 flows | No application errors |
+| Browser: mutation surface | The history modal exposed only Close/Add note; no edit, delete or remove control appeared |
+| Seed | Rerunnable; status events gained the staff actor on new rows and one demo note was added without duplicating on rerun |
 
 ## Known issues / notes
 
@@ -196,13 +223,22 @@ co-instructors, booking search and docs.
   cheap for one studio; a larger deployment would want scheduled summary tables
   (Decision 20). Status/class breakdowns cover all visible bookings, while the
   headline numbers use the specific windows documented above.
+- The booking timeline is immutable at the application layer: no event update or
+  delete route exists, and tests assert every mutation method returns 404. The
+  schema stays portable rather than adding a SQLite/Postgres-specific trigger; a
+  production database should also revoke UPDATE/DELETE grants from the app role
+  (Decision 22). A mistaken note can only be followed by a clarifying note.
+- Seeded or older events with no actor display as “Recorded by the studio
+  system”; new events always record the signed-in staff account.
+- Timeline reads return every event for one booking without pagination. A single
+  booking's history is naturally small.
 - PostgreSQL deployment is prepared but not exercised yet.
 - Browser accessibility snapshots are truncated in this environment; DOM
   inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-Wait for `NEXT`. Then implement **Goal 9: immutable booking history** only — a
-per-booking timeline showing creation, every status change with old/new status
-and actor, and staff notes, with no update or delete path for existing events.
-Include tests, UI, docs and a commit.
+Wait for `NEXT`. Then implement **Goal 10: expiring membership alerts** only — an
+alerts area for memberships expiring within seven days or already expired, with a
+count badge in the navigation and staff dismissal that reappears when a new later
+expiry date again falls within the window. Include tests, UI, docs and a commit.

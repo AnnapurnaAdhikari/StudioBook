@@ -478,5 +478,54 @@ for eight columns; keep the existing booking page as the drill-down target.
 4. **Chart choice recorded:** plain layout bars instead of a chart library, with
    deep links into the filtered booking list (Decision 21).
 
-No separate prompt has been issued for Goals 9–10 yet.
+## Goal 9 — history you cannot rewrite
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 9 only. The governing
+requirement:
+
+> "Every booking has a timeline showing when it was created, every status change
+> with the old and new status and who made it, and any notes staff leave about
+> it. Nothing in this timeline can be edited or deleted after the fact, including
+> by studio staff."
+
+Self-imposed constraints: append events inside the transactions that already
+change bookings; expose no route that can mutate an event; scope reads with the
+same helper as the booking list; keep notes staff-only; make the immutability
+visible in the interface rather than only in a policy document.
+
+### What I got
+
+- `GET /api/bookings/:id/history`, authenticated for both roles and scoped to the
+  viewer's visible sessions, returning the booking summary, `immutable: true` and
+  ordered events with actor name and role.
+- `POST /api/bookings/:id/notes`, staff-only, trimmed and limited to 1–1000
+  characters, appending a `NOTE` event with the actor from the verified token.
+- Timeline entries already written by creation, cancellation, waitlist promotion
+  and settlement now carry their actor and are surfaced by the API.
+- A `BookingHistoryModal` opened from every row on `/bookings`, with a booking
+  summary, an append-only notice, a staff note form and a visual event timeline.
+  Instructors see the same timeline read-only.
+- Seed changes: status-change events carry the staff actor and a demo staff note
+  is added once to the first session's earliest booking.
+- 8 tests covering authentication, the full create/note/cancel sequence, waitlist
+  promotion, settlement, instructor scoping, unknown ids, note validation and
+  append-only enforcement across every forbidden HTTP method.
+
+### What I corrected
+
+1. **A mistaken visibility assumption in the first test.** I initially expected
+   the primary instructor to read a co-taught session's timeline; in this schema
+   the co-instructor is the one who can see it. The test now asserts each role
+   against the sessions they actually lead or co-teach.
+2. **Immutability made structural.** Rather than relying on a hidden UI, the API
+   registers no event mutation route at all, and a test asserts that `PUT`,
+   `PATCH` and `DELETE` attempts return `404` and leave the event rows unchanged.
+3. **Actor attribution fixed at write time.** Notes and status events take the
+   actor from the verified token, and the response sanitises the actor to
+   `{ id, name, role }`, so a caller cannot attribute an action to someone else
+   or read a password hash.
+
+No separate prompt has been issued for Goal 10 yet.
 

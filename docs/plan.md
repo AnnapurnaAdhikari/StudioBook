@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–8. Later sections will be filled in as those goals happen.
+> Goals 1–9. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -54,6 +54,7 @@ booking rules over polish.
 | Goal 6 — booking search | 60–75 min | ~50 min including tests, UI and docs | Server-side search/filter/sort/pagination, scoped options endpoint, studio-wide bookings page, 13 tests and varied seed bookings |
 | Goal 7 — recurring generation and CSV | 60–90 min | ~50 min including tests, UI and docs | Weekday recurrence over a date range with per-date conflict reporting, idempotent duplicates, attendance CSV download, 11 tests and browser verification |
 | Goal 8 — dashboard and analytics | 60–90 min | ~45 min including tests, UI, seed history and docs | One scoped analytics endpoint, four headline numbers, status/class breakdowns, an eight-week attendance chart, 6 tests, richer seed history and browser verification for both roles |
+| Goal 9 — immutable booking history | 60–90 min | ~40 min including tests, UI, seed note and docs | Append-only timeline endpoint, scoped reads, staff-only notes, no edit/delete route, history modal on the booking page, 8 tests and browser verification |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -76,7 +77,11 @@ brief; they are out of scope until all ten goals and deployment are done.
   (Decision 15).
 - Goal 9's "immutable" history is enforced in application code because the
   SQLite/Postgres portability choice rules out provider-specific triggers in the
-  Prisma schema. This is documented rather than hidden.
+  Prisma schema. The API exposes no event update/delete operation and no route
+  accepts an event id; tests assert that every such attempt returns `404` and
+  leaves the rows unchanged. A production deployment should additionally revoke
+  UPDATE/DELETE grants from the application database role. This is documented
+  rather than hidden.
 - Booking search uses a leading-wildcard `contains`, which cannot use a normal
   B-tree index. A one-studio dataset is small enough; a PostgreSQL deployment
   could add a trigram index if needed. Case-insensitive matching needs the

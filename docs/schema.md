@@ -3,9 +3,10 @@
 > Living document. This revision covers the schema as created in Phase 0, the
 > session scheduling rules from Goal 3, the booking lifecycle from Goal 4, the
 > co-instructor junction used in Goal 5, the booking search indexes used in Goal
-> 6, the recurring generation and attendance CSV behaviour from Goal 7 and the
-> dashboard reads from Goal 8. All tables required by the ten goals exist now;
-> the business services that use them are implemented goal by goal.
+> 6, the recurring generation and attendance CSV behaviour from Goal 7, the
+> dashboard reads from Goal 8 and the append-only timeline from Goal 9. All
+> tables required by the ten goals exist now; the business services that use them
+> are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -208,6 +209,18 @@ count and active-slot updates are performed in the same transaction.
 Index `(bookingId, createdAt)` for timeline reads. The application exposes no
 update or delete operation for this table. A production database would also
 revoke UPDATE/DELETE grants from the application role and/or add a trigger.
+
+**Timeline contents (Goal 9).** Every row is written by the action that changes
+the booking: `CREATED` on insert, `STATUS_CHANGED` for cancellation, waitlist
+promotion and attendance settlement (with `fromStatus` and `toStatus`), and
+`NOTE` when staff add a comment. `actorId` points at the signed-in staff user
+who performed the action. Timeline reads order by `createdAt` then id and join
+the actor's name and role only. Notes are trimmed and limited to 1000 characters
+in validation. The API registers only `GET /api/bookings/:id/history` and
+`POST /api/bookings/:id/notes`; no route accepts an event id, so a timeline entry
+cannot be edited or deleted through the application. Rows created before an
+actor was recorded (such as older seed data) keep `actorId` as `NULL` and the UI
+describes them as recorded by the studio system.
 
 ### `MembershipAlertDismissal`
 

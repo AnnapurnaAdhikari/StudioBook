@@ -1,15 +1,15 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–8 (accounts, classes, sessions, bookings, co-instructors,
-> server-side booking search, recurring generation, attendance CSV and the
-> dashboard).
+> Phase 0 and Goals 1–9 (accounts, classes, sessions, bookings, co-instructors,
+> server-side booking search, recurring generation, attendance CSV, the
+> dashboard and the append-only booking timeline).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search, the append-only booking timeline and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -48,6 +48,7 @@ covered by an automated test.
 | Recurring generation | Complete | Staff repeat one class/instructor/room/time across selected weekdays and a date range; the batch reports created and skipped sessions with conflict reasons |
 | Attendance CSV | Complete | Staff download a session's bookings with member, contact, status and timestamps as an escaped CSV file |
 | Dashboard | Complete | Landing view with four role-scoped headline numbers, status and class breakdowns, and an eight-week attendance chart; all metrics computed server-side |
+| Booking history | Complete | Append-only per-booking timeline of creation, every status change with old/new status and actor, plus staff notes; no edit or delete path exists |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -288,6 +289,32 @@ covered by an automated test.
 7. Every metric is recomputed on each request. There is no cached report table
    to go stale, and no metric is calculated from data the browser already has.
 
+## Request path: reading and extending a booking timeline
+
+1. The **History** action on `/bookings` opens the timeline modal and calls
+   `GET /api/bookings/:id/history` through the shared Axios client.
+2. The service looks the booking up with the same `sessionVisibilityWhere`
+   helper as the booking list and dashboard. Staff see every booking; an
+   instructor only sees bookings on sessions they lead or co-teach. A hidden
+   booking and a missing id both return `404`, so the endpoint cannot confirm
+   another instructor's booking.
+3. The response contains the booking summary, `immutable: true`, and events
+   ordered by `createdAt` then id. Each event carries its type,
+   `fromStatus`/`toStatus`, note, timestamp and a sanitised actor
+   `{ id, name, role }`, or `null` when no account is known (for example a
+   system-generated seed event). The password hash is never included.
+4. Creation, cancellation, waitlist promotion and settlement already append
+   their events inside the same transaction that changes the booking. The
+   timeline is written by the business action, not reconstructed from current
+   state.
+5. Staff append a note with `POST /api/bookings/:id/notes`. Zod trims the text
+   and requires 1–1000 characters; the service inserts a `NOTE` event. The route
+   is staff-only, so an instructor receives `403`.
+6. No route accepts an event id and no service function updates or deletes a
+   `BookingEvent`. `PUT`, `PATCH` and `DELETE` attempts fall through to the
+   normal `404` handler. The modal has no edit or delete control and states that
+   the record is append-only.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -327,6 +354,10 @@ covered by an automated test.
 - Dashboard links into the booking search use filters that the booking page
   validates before sending, but the server remains the authority on what the
   viewer may see.
+- The booking timeline is scoped like the booking list and is read-only for
+  instructors. Notes are staff-only, trimmed and length-limited. The API has no
+  update or delete operation for timeline events, so immutability does not
+  depend on hiding a button.
 
 ## What was deliberately not built
 
@@ -342,9 +373,8 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Booking history UI and membership alerts are not implemented yet; they arrive
-  in Goals 9–10. Their tables already exist (see `docs/schema.md`). Basic booking
-  events are written now and gain a read API in Goal 9.
+- Membership alerts are not implemented yet; they arrive in Goal 10. Their
+  table already exists (see `docs/schema.md`).
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

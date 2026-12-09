@@ -205,7 +205,8 @@
   the API cannot disagree. Settlement after the start is what makes attendance
   history meaningful, and blocking cancellation after the start avoids a booked
   seat silently disappearing from the attendance report. Each move appends a
-  `BookingEvent` with the actor, which Goal 9 will expose as a timeline.
+  `BookingEvent` with the actor; Goal 9 exposes those events as the booking
+  timeline.
 - **Trade-off:** A waitlisted booking on a past session stays waitlisted; there is
   no automatic cleanup. The brief only defines settlement for `Booked`, and
   cancelling the waitlist entry remains possible. A production system would
@@ -385,4 +386,55 @@
   and it is not interactive (no click-to-filter per week). If weekly drill-down
   becomes important, the same API data already supports a richer chart without a
   server change.
+
+## Decision 22 — The booking timeline is append-only by construction
+
+- **Chose:** Every booking action writes a `BookingEvent` inside the same
+  transaction that changes the booking: `CREATED` on insert, `STATUS_CHANGED`
+  with old and new status for cancellation, waitlist promotion and settlement,
+  and `NOTE` for staff comments. `GET /api/bookings/:id/history` returns the
+  booking and its events ordered by time. The API registers no update or delete
+  operation for events and no route accepts an event id, so `PUT`, `PATCH` and
+  `DELETE` attempts fall through to `404`. The modal states that the record is
+  append-only and offers no editing control.
+- **Rejected:** Reconstructing history from current booking fields, storing the
+  timeline as JSON on the booking row, soft-deleting events, and adding an
+  "edit note" or "delete event" endpoint for staff convenience.
+- **Why:** The requirement explicitly includes studio staff in "nothing can be
+  edited or deleted", so an administrative edit path would violate the feature
+  even if it were hidden from instructors. Writing the event in the booking
+  transaction means the timeline cannot miss an action or disagree with the
+  booking's current state. Deriving the timeline from `bookedAt`, `cancelledAt`
+  and `settledAt` would lose actor attribution and every intermediate change,
+  such as a waitlist promotion.
+- **Trade-off:** A note cannot be corrected after it is saved; a mistaken note
+  must be followed by a clarifying note. Immutability is enforced by the
+  application layer rather than a database trigger, because the schema is kept
+  portable between SQLite and PostgreSQL. Tests assert that no mutation route
+  exists and that the row set is unchanged after every attempted method. A
+  production database should also revoke `UPDATE`/`DELETE` on `BookingEvent` from
+  the application role.
+
+## Decision 23 — Timeline reads follow booking visibility; notes are staff-only
+
+- **Chose:** `GET /api/bookings/:id/history` uses the same
+  `sessionVisibilityWhere` helper as the booking list and dashboard. Staff read
+  any booking; an instructor reads bookings only on sessions they lead or
+  co-teach. A hidden booking returns the same `404` as a missing one. Adding a
+  note is a staff-only `POST`, validated and trimmed to 1–1000 characters.
+- **Rejected:** A separate instructor timeline endpoint, exposing the timeline
+  through the booking list payload, and allowing instructors to annotate.
+- **Why:** Reusing the scoping helper prevents a new surface from becoming a way
+  to discover another instructor's bookings. Returning `404` rather than `403`
+  for a hidden booking avoids confirming that it exists. Notes are studio
+  administration, matching the other staff-only booking mutations (cancel,
+  settle, create); read access for instructors matches the existing booking
+  search. The actor is resolved from the verified token, never from the request
+  body, so a caller cannot attribute a note to someone else.
+- **Trade-off:** Instructors cannot leave contextual notes even though they may
+  know the member best. If that changes, a separate instructor-note permission
+  and an audit distinction would be needed rather than relaxing the staff route.
+  Timeline reads return every event for one booking in a single response; a
+  booking with an unusually long history would need pagination, but a single
+  booking's event count is naturally small.
 
