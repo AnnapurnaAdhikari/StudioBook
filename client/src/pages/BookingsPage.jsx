@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  History,
   Search,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import Input from '../components/ui/Input.jsx';
 import Select from '../components/ui/Select.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import { InlineLoader } from '../components/ui/Spinner.jsx';
+import BookingHistoryModal from '../components/bookings/BookingHistoryModal.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getErrorMessage } from '../api/client.js';
 import { fetchBookingOptions, searchBookings } from '../api/bookings.js';
@@ -84,6 +86,7 @@ export default function BookingsPage() {
   const [options, setOptions] = useState({ classes: [], sessions: [] });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [historyBookingId, setHistoryBookingId] = useState(null);
 
   // Debounce the text box so a request is not sent on every keystroke.
   useEffect(() => {
@@ -375,17 +378,26 @@ export default function BookingsPage() {
                       {formatDateTime(booking.bookedAt)}
                     </td>
                     <td className="text-right">
-                      {isStaff ? (
-                        <Link
-                          to={`/classes/${booking.session.class.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setHistoryBookingId(booking.id)}
+                          title="View the append-only booking history"
                         >
-                          Open class
-                          <ExternalLink className="h-3 w-3" />
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-ink-400">—</span>
-                      )}
+                          <History className="h-3.5 w-3.5" />
+                          History
+                        </Button>
+                        {isStaff ? (
+                          <Link
+                            to={`/classes/${booking.session.class.id}`}
+                            className="inline-flex items-center gap-1 px-2 text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+                          >
+                            Open class
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -440,6 +452,12 @@ export default function BookingsPage() {
           </div>
         </div>
       </Card>
+
+      <BookingHistoryModal
+        open={Boolean(historyBookingId)}
+        onClose={() => setHistoryBookingId(null)}
+        bookingId={historyBookingId}
+      />
     </div>
   );
 }

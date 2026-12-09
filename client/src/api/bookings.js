@@ -31,3 +31,14 @@ export async function settleBooking(id, status) {
   const { data } = await api.post(`/bookings/${id}/settle`, { status });
   return data.booking;
 }
+
+// Goal 9: one booking's append-only timeline, plus a staff-only note append.
+export async function fetchBookingHistory(id) {
+  const { data } = await api.get(`/bookings/${id}/history`);
+  return data;
+}
+
+export async function addBookingNote(id, note) {
+  const { data } = await api.post(`/bookings/${id}/notes`, { note });
+  return data.event;
+}
