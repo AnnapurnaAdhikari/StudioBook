@@ -43,3 +43,22 @@ export async function deleteSession(id) {
   const { data } = await api.delete(`/sessions/${id}`);
   return data;
 }
+
+export async function generateRecurringSessions(payload) {
+  const { data } = await api.post('/sessions/recurring', payload);
+  return data;
+}
+
+// Downloads are authenticated, so a plain <a href> cannot be used: the token
+// lives in localStorage and is attached by the Axios interceptor.
+export async function fetchAttendanceCsv(sessionId) {
+  const response = await api.get(`/sessions/${sessionId}/attendance.csv`, {
+    responseType: 'blob',
+  });
+  const disposition = response.headers['content-disposition'] || '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return {
+    blob: response.data,
+    filename: match?.[1] || `attendance-${sessionId}.csv`,
+  };
+}

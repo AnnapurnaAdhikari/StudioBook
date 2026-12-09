@@ -6,8 +6,10 @@ import {
   CalendarCheck,
   CalendarDays,
   Clock,
+  Download,
   Pencil,
   Plus,
+  Repeat,
   RotateCcw,
   Trash2,
   Users,
@@ -21,6 +23,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog.jsx';
 import { InlineLoader } from '../components/ui/Spinner.jsx';
 import ClassFormModal from '../components/classes/ClassFormModal.jsx';
 import SessionFormModal from '../components/sessions/SessionFormModal.jsx';
+import RecurringScheduleModal from '../components/sessions/RecurringScheduleModal.jsx';
 import CoInstructorModal from '../components/sessions/CoInstructorModal.jsx';
 import SessionBookingsModal from '../components/bookings/SessionBookingsModal.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -30,9 +33,14 @@ import {
   fetchClass,
   restoreClass,
 } from '../api/classes.js';
-import { deleteSession, fetchSessions } from '../api/sessions.js';
+import {
+  deleteSession,
+  fetchAttendanceCsv,
+  fetchSessions,
+} from '../api/sessions.js';
 import { fetchRooms } from '../api/rooms.js';
 import { fetchUsers } from '../api/users.js';
+import { downloadBlob } from '../lib/download.js';
 import { formatDate } from '../lib/format.js';
 
 function weekday(value) {
@@ -65,6 +73,8 @@ export default function ClassDetailPage() {
   const [restoring, setRestoring] = useState(false);
   const [bookingsForSession, setBookingsForSession] = useState(null);
   const [coInstructorsForSession, setCoInstructorsForSession] = useState(null);
+  const [recurringOpen, setRecurringOpen] = useState(false);
+  const [exportingId, setExportingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -134,6 +144,21 @@ export default function ClassDetailPage() {
       notify.error(getErrorMessage(error, 'Unable to delete the session.'));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleExportAttendance(session) {
+    setExportingId(session.id);
+    try {
+      const { blob, filename } = await fetchAttendanceCsv(session.id);
+      downloadBlob(blob, filename);
+      notify.success(
+        `Attendance for ${formatDate(session.date)} at ${session.startTime} was exported.`,
+      );
+    } catch (error) {
+      notify.error(getErrorMessage(error, 'Unable to export attendance.'));
+    } finally {
+      setExportingId(null);
     }
   }
 
@@ -284,10 +309,20 @@ export default function ClassDetailPage() {
           title="Sessions"
           description="Scheduled occurrences of this class, oldest first."
           action={
-            <Button onClick={openSchedule} disabled={classRow.archived}>
-              <Plus className="h-4 w-4" />
-              Schedule session
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setRecurringOpen(true)}
+                disabled={classRow.archived}
+              >
+                <Repeat className="h-4 w-4" />
+                Generate schedule
+              </Button>
+              <Button onClick={openSchedule} disabled={classRow.archived}>
+                <Plus className="h-4 w-4" />
+                Schedule session
+              </Button>
+            </div>
           }
         />
         {sessions.length === 0 ? (
@@ -301,10 +336,16 @@ export default function ClassDetailPage() {
             }
             action={
               classRow.archived ? undefined : (
-                <Button onClick={openSchedule}>
-                  <Plus className="h-4 w-4" />
-                  Schedule session
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button variant="secondary" onClick={() => setRecurringOpen(true)}>
+                    <Repeat className="h-4 w-4" />
+                    Generate schedule
+                  </Button>
+                  <Button onClick={openSchedule}>
+                    <Plus className="h-4 w-4" />
+                    Schedule session
+                  </Button>
+                </div>
               )
             }
           />
@@ -369,6 +410,16 @@ export default function ClassDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          loading={exportingId === session.id}
+                          onClick={() => handleExportAttendance(session)}
+                          title="Export attendance as CSV"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          CSV
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => setCoInstructorsForSession(session.id)}
                           title="Manage co-instructors"
                         >
@@ -424,6 +475,15 @@ export default function ClassDetailPage() {
         sessionToEdit={sessionToEdit}
         rooms={rooms}
         instructors={instructors}
+      />
+
+      <RecurringScheduleModal
+        open={recurringOpen}
+        onClose={() => setRecurringOpen(false)}
+        classRow={classRow}
+        rooms={rooms}
+        instructors={instructors}
+        onGenerated={load}
       />
 
       <ConfirmDialog
