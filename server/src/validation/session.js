@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseDateOnly } from '../utils/dates.js';
 import { dateOnly as dateField } from './common.js';
 
 const timeField = z
@@ -51,3 +52,62 @@ export const sessionFilterSchema = z
     to: dateField.optional(),
   })
   .strict();
+
+// Sunday is 0 and Saturday is 6, matching JavaScript's getUTCDay(). The client
+// sends the checked boxes in this range, so both sides speak the same language.
+const weekdayField = z
+  .array(
+    z
+      .number()
+      .int('Weekday must be a whole number')
+      .min(0, 'Weekday must be between 0 (Sunday) and 6 (Saturday)')
+      .max(6, 'Weekday must be between 0 (Sunday) and 6 (Saturday)'),
+  )
+  .min(1, 'Choose at least one weekday')
+  .max(7, 'A week has only seven days')
+  .refine(
+    (days) => new Set(days).size === days.length,
+    'Each weekday can only be selected once',
+  );
+
+const MAX_RECURRING_DAYS = 366;
+
+// Goal 7: one class, instructor, room and start time repeated on the chosen
+// weekdays between two inclusive dates. Duration and capacity override the
+// class defaults exactly as a single scheduled session does.
+export const recurringSessionSchema = z
+  .object({
+    classId: z.string().min(1, 'Class is required'),
+    startDate: dateField,
+    endDate: dateField,
+    weekdays: weekdayField,
+    startTime: timeField,
+    primaryInstructorId: z.string().min(1, 'Primary instructor is required'),
+    roomId: z.string().min(1, 'Room is required'),
+    duration: durationField.optional(),
+    capacity: capacityField.optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const start = parseDateOnly(value.startDate);
+    const end = parseDateOnly(value.endDate);
+    if (!start || !end) return;
+
+    if (end < start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: 'End date must be on or after the start date',
+      });
+      return;
+    }
+
+    const spanDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    if (spanDays > MAX_RECURRING_DAYS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: `Choose a date range of ${MAX_RECURRING_DAYS} days or fewer`,
+      });
+    }
+  });

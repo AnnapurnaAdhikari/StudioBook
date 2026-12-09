@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import {
   addCoInstructorToSession,
+  attendanceCsv,
   create,
   destroy,
+  generateRecurring,
   index,
   mine,
   removeCoInstructorFromSession,
@@ -12,7 +14,11 @@ import {
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { ROLES } from '../constants.js';
-import { createSessionSchema, updateSessionSchema } from '../validation/session.js';
+import {
+  createSessionSchema,
+  recurringSessionSchema,
+  updateSessionSchema,
+} from '../validation/session.js';
 import { coInstructorSchema } from '../validation/sessionInstructor.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -33,6 +39,12 @@ sessionRouter.use(requireAuth, requireRole(ROLES.STAFF));
 
 sessionRouter.get('/', asyncHandler(index));
 sessionRouter.post('/', validate(createSessionSchema), asyncHandler(create));
+sessionRouter.post(
+  '/recurring',
+  validate(recurringSessionSchema),
+  asyncHandler(generateRecurring),
+);
+sessionRouter.get('/:id/attendance.csv', asyncHandler(attendanceCsv));
 sessionRouter.get('/:id', asyncHandler(show));
 sessionRouter.patch('/:id', validate(updateSessionSchema), asyncHandler(update));
 sessionRouter.delete('/:id', asyncHandler(destroy));

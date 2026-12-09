@@ -1,7 +1,9 @@
 import {
   createSession,
   deleteSession,
+  generateRecurringSessions,
   getSession,
+  getSessionAttendanceCsv,
   listMySessions,
   listSessions,
   updateSession,
@@ -47,6 +49,18 @@ export async function show(req, res) {
 export async function create(req, res) {
   const session = await createSession(req.body);
   res.status(201).json({ session });
+}
+
+export async function generateRecurring(req, res) {
+  const result = await generateRecurringSessions(req.body);
+  res.json(result);
+}
+
+export async function attendanceCsv(req, res) {
+  const { csv, filename } = await getSessionAttendanceCsv(req.params.id);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(csv);
 }
 
 export async function update(req, res) {
