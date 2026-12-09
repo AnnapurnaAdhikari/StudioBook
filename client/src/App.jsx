@@ -10,6 +10,7 @@ import MySessionsPage from './pages/MySessionsPage.jsx';
 import BookingsPage from './pages/BookingsPage.jsx';
 import RoomsPage from './pages/RoomsPage.jsx';
 import MembersPage from './pages/MembersPage.jsx';
+import AlertsPage from './pages/AlertsPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
@@ -55,6 +56,14 @@ export default function App() {
           element={
             <RequireRole roles={['STAFF']}>
               <ClassDetailPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/alerts"
+          element={
+            <RequireRole roles={['STAFF']}>
+              <AlertsPage />
             </RequireRole>
           }
         />

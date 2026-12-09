@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { AlertsProvider } from './context/AlertsContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import './index.css';
 
@@ -11,7 +12,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
-          <App />
+          <AlertsProvider>
+            <App />
+          </AlertsProvider>
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>

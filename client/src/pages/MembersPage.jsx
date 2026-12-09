@@ -8,6 +8,7 @@ import EmptyState from '../components/ui/EmptyState.jsx';
 import { InlineLoader } from '../components/ui/Spinner.jsx';
 import MemberFormModal from '../components/members/MemberFormModal.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useAlerts } from '../context/AlertsContext.jsx';
 import { getErrorMessage } from '../api/client.js';
 import { fetchMembers } from '../api/members.js';
 import { formatDate } from '../lib/format.js';
@@ -15,6 +16,7 @@ import { isMembershipExpired } from '../lib/schedule.js';
 
 export default function MembersPage() {
   const { notify } = useToast();
+  const { refresh: refreshAlerts } = useAlerts();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -52,6 +54,9 @@ export default function MembersPage() {
       wasEditing ? `${saved.name} was updated.` : `${saved.name} was added as a member.`,
     );
     await loadMembers();
+    // An expiry edit can add or remove an alert, so keep the navigation badge
+    // in step without requiring a page reload.
+    await refreshAlerts();
   }
 
   return (

@@ -1,11 +1,13 @@
 import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useAlerts } from '../../context/AlertsContext.jsx';
 import { navItems } from '../../navigation.js';
 import { initials, roleLabel } from '../../lib/format.js';
 
 export default function Sidebar({ open, onClose }) {
   const { user } = useAuth();
+  const { count } = useAlerts();
   const items = navItems.filter((item) => item.roles.includes(user.role));
 
   return (
@@ -60,6 +62,11 @@ export default function Sidebar({ open, onClose }) {
                       to={item.to}
                       end={item.end}
                       onClick={onClose}
+                      aria-label={
+                        item.to === '/alerts' && count > 0
+                          ? `${item.label}, ${count} membership ${count === 1 ? 'alert' : 'alerts'}`
+                          : item.label
+                      }
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                           isActive
@@ -74,6 +81,11 @@ export default function Sidebar({ open, onClose }) {
                             className={`h-4 w-4 ${isActive ? 'text-brand-400' : 'text-ink-500'}`}
                           />
                           {item.label}
+                          {item.to === '/alerts' && count > 0 ? (
+                            <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-ink-950">
+                              {count > 99 ? '99+' : count}
+                            </span>
+                          ) : null}
                         </>
                       )}
                     </NavLink>

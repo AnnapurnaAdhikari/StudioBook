@@ -1,4 +1,5 @@
 import {
+  BellRing,
   BookOpen,
   CalendarCheck,
   CalendarDays,
@@ -17,6 +18,12 @@ export const navItems = [
     icon: LayoutDashboard,
     end: true,
     roles: ['STAFF', 'INSTRUCTOR'],
+  },
+  {
+    to: '/alerts',
+    label: 'Alerts',
+    icon: BellRing,
+    roles: ['STAFF'],
   },
   {
     to: '/classes',
