@@ -340,3 +340,28 @@ classes queries return. Sessions and bookings are never cascaded from it.
   that share the room or instructor. The existing `date`/`roomId`/`instructor`
   indexes keep that small for a single studio; at 100x, the check should become a
   PostgreSQL exclusion constraint rather than an application scan.
+
+## PostgreSQL deployment check
+
+The canonical schema stays SQLite for local work. `server/scripts/prepare-postgres-schema.mjs`
+copies it and changes only the datasource provider, so the models cannot drift.
+The deployment build then regenerates the Prisma client against that file,
+pushes the schema and seeds it.
+
+That path was run against a disposable PostgreSQL 16 container before writing
+the Render Blueprint, not assumed from Prisma's documentation. The check covered:
+
+- `prisma db push` creating every table, unique index and foreign key;
+- the rerunnable seed inserting classes, rooms, sessions, members, bookings,
+  history, co-instructors and alert data;
+- login and the dashboard aggregates;
+- case-insensitive booking search using the `mode: 'insensitive'` branch that is
+  enabled only when `DATABASE_PROVIDER=postgresql`;
+- dismissing an alert twice, confirming the unique `(memberId, expiryDate)` key
+  makes the repeated call idempotent;
+- creating and cancelling a booking with the resulting `CREATED` and
+  `STATUS_CHANGED` timeline events.
+
+The disposable database was removed afterwards and the local Prisma client was
+regenerated for SQLite. Render's managed database and build environment remain
+the only unverified parts of the deployment path.

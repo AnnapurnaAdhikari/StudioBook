@@ -468,3 +468,42 @@
   the window query would want a materialised "expiring soon" set; at one studio,
   the indexed `membershipExpiry` scan is cheap.
 
+## Decision 25 — One service serves the API and SPA, on Render with managed Postgres
+
+- **Chose:** A single production web service. Express keeps `/api` first, then
+  serves the built `client/dist` files and falls back to `index.html` for
+  client-side routes. `render.yaml` defines one free Node web service and one
+  free Render Postgres database. The build installs dev dependencies explicitly,
+  builds the SPA, generates the PostgreSQL Prisma client from the canonical
+  SQLite schema, pushes the schema and reruns the seed. `CLIENT_ORIGIN` defaults
+  to `RENDER_EXTERNAL_URL` so same-origin CORS works without hard-coding a host.
+- **Rejected:** A separate static host (Vercel) plus a Render API, with
+  `VITE_API_URL` pointing at the API. Also rejected: keeping SQLite on an
+  ephemeral Render disk, committing a second hand-maintained Postgres schema,
+  hard-coding the generated `onrender.com` URL, and adding a Dockerfile that I
+  could not run in the target environment.
+- **Why:** The brief requires a live URL, not a particular topology. One service
+  needs one host account, one origin and one deploy; there is no cross-origin
+  cookie/CORS surface and no second build pipeline to keep in sync. Generating
+  the Postgres schema from the SQLite source keeps the model definitions
+  single-source, and seeding at build time means the demo is populated and its
+  relative dates are fresh. Serving the SPA from Express is a small amount of
+  code (`existsSync` guard, static middleware, SPA fallback) and leaves
+  development and tests untouched because it only runs when `NODE_ENV` is
+  `production`.
+- **Verification:** Before writing the Blueprint I ran the deployment build
+  against a disposable PostgreSQL 16 container: schema push, seed, login,
+  dashboard, case-insensitive search, idempotent alert dismissal, and booking
+  creation/cancellation with timeline events all worked. The client was also
+  served by the production Express process and exercised in a browser, including
+  a page refresh on `/bookings`. The local client was then regenerated for
+  SQLite and the container removed.
+- **Trade-off:** A single free instance cannot scale horizontally, and the free
+  Render Postgres instance expires after 30 days. Free web services sleep, so the
+  first request may take about a minute. Seeding on every deploy is right for a
+  demo but wrong for real data; a production system would use migrations and a
+  one-time seed. A live URL still requires the repository owner to sign in to
+  Render and apply the Blueprint — the configuration is committed and tested,
+  but no URL is claimed until that happens. These limits are restated in
+  `SUBMISSION.md`.
+

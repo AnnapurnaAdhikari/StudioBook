@@ -582,5 +582,61 @@ make the dismissal semantics visible in the interface and the docs.
    computed from the API's studio date, not the browser's clock, keeping alerts
    consistent with the wall-clock session model.
 
-No prompt has been issued yet for the final deployment and submission phase.
+## Repository history split
+
+After the ten goals were pushed, I asked for a finer-grained history rather than
+one commit per goal. The prompt was, in effect:
+
+> "more granular than one commit per goal/module ... i would like this"
+
+I generated a script that checked out the final tree commit by commit, re-staged
+each module's files into layer-specific commits (`feat(api)`, `test(api)`,
+`feat(web)`, `docs`), asserted that the final tree hash was byte-identical to the
+old tip, and only then force-pushed with `--force-with-lease`. The result is 46
+commits instead of 13, with `backup/pre-split` and `pre-split-backup` kept
+locally. The force-push was the one irreversible step, so the tree comparison
+and a remote commit count were checked first.
+
+## Goal 11 — deployment preparation
+
+The prompt was simply:
+
+> "ok continue with next task"
+
+The next task from the recovery file was the final deployment and submission
+phase. The work asked for was: verify the production build, prepare the
+PostgreSQL path, publish the repository and live URL if possible, and complete
+`SUBMISSION.md` honestly.
+
+### What I got
+
+- Production static serving in `server/src/app.js`, with an `existsSync` guard,
+  cache headers, and an `index.html` fallback for React Router routes.
+- `CLIENT_ORIGIN` defaulting to `RENDER_EXTERNAL_URL`, so same-origin CORS works
+  on the generated Render host without hard-coding it.
+- A `render.yaml` Blueprint for one free web service and one free Render
+  Postgres database, plus a `deploy:build` script that generates the PostgreSQL
+  schema, regenerates Prisma, pushes the schema and seeds.
+- Local verification of the complete production path, first against SQLite and
+  then against a disposable PostgreSQL 16 container.
+
+### What I corrected
+
+1. **The first PostgreSQL build failed with `EPERM`** while replacing Prisma's
+   Windows query-engine DLL. The cause was the still-running Vite/API dev
+   process holding the file, not a Prisma or schema problem. I stopped the dev
+   server tree, reran the build, and regenerated the SQLite client afterwards.
+2. **My first PowerShell API probes assumed the wrong response shapes**
+   (`$alerts.alerts[0].member.name`, `$created.id`). The API returns `name` at
+   the top level and wraps created bookings. I inspected the JSON and corrected
+   the probe instead of changing working server code.
+3. **I did not fake the live URL.** Render's sign-in is behind an account and
+   hCaptcha, and no host session or API token was available. Rather than call a
+   tunnel or localhost "deployed", I stopped at the account boundary and
+   documented exactly what is ready and what is pending.
+4. **I chose one service over the brief's suggested three-tier example.**
+   Vercel plus Render plus Supabase would mean three accounts and a
+   cross-origin API URL. A single Express process serving both the API and the
+   built SPA needs one account and one origin, and still uses a managed Postgres
+   database. The trade-offs are recorded as Decision 25.
 

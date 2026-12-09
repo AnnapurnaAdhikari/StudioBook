@@ -5,8 +5,10 @@
 
 ## Current phase
 
-Phase 0 complete. Goals 1–10 complete. **Stopped and waiting for `NEXT` before
-the deployment and final submission phase.**
+Phase 0, Goals 1–10 and deployment preparation are complete. **The live URL is
+still pending because Render requires the repository owner's account sign-in.**
+The code, production serving, PostgreSQL path and Render Blueprint are ready and
+tested locally.
 
 ## Completed goals
 
@@ -28,16 +30,19 @@ the deployment and final submission phase.**
 
 | # | Goal | Status |
 |---|------|--------|
-| — | Deployment and final submission | Not started |
+| — | Deployment and final submission | Prepared; live Render hosting blocked on the owner's sign-in |
 
 ## Stack and environment
 
 - Node.js v26.13.1, npm 11.20.0, Git 2.52.0 (Windows).
-- No local PostgreSQL and no running Docker daemon → SQLite for development.
+- No local PostgreSQL service; Docker Desktop can start a disposable PostgreSQL
+  16 container, which was used to verify the deployment build path.
 - React 19 + Vite 6 + Tailwind CSS 4 + React Router 7 + Axios + lucide-react.
 - Express 4 (ESM) + Prisma 6 + Zod + JWT + bcryptjs + Helmet + rate limiting.
 - Test tooling: Vitest 3 + Supertest.
 - Local URLs: API `http://localhost:4000`, web `http://localhost:5173`.
+- Production preview (single service): `NODE_ENV=production` + built client on
+  `http://localhost:4100`; not committed as a running process.
 
 ## Implemented functionality
 
@@ -94,6 +99,23 @@ the deployment and final submission phase.**
   the first session, a demo staff note, and two co-taught sessions.
 
 ## Files created/modified
+
+### Deployment preparation additions
+- Production serving
+  - `server/src/app.js` (serves `client/dist` in production, SPA fallback,
+    cache policy, warning when the build is absent)
+  - `server/src/config/env.js` (`CLIENT_ORIGIN` defaults to
+    `RENDER_EXTERNAL_URL`)
+  - `render.yaml` (free Render web service + free Render Postgres)
+  - `server/package.json` (`deploy:build`, `prisma:generate:postgres`)
+  - root `package.json` (Node engine range)
+- Docs
+  - `docs/architecture.md` (production topology and deployment path)
+  - `docs/schema.md` (PostgreSQL verification)
+  - `docs/plan.md` (deployment actual and account-bound remainder)
+  - `docs/decisions.md` (Decision 25)
+  - `docs/ai-prompts.md` (history split and deployment prompts)
+  - `PROGRESS.md`, `SUBMISSION.md`
 
 ### Goal 10 additions
 - Server
@@ -224,6 +246,12 @@ co-instructors, booking search and docs.
 | Browser (instructor): access | No Alerts nav item; direct `/alerts` showed the restricted-area page; `GET /api/alerts/memberships` returned `403 FORBIDDEN` |
 | Browser: session restore | Staff token restored and the badge returned to **2** with both alerts |
 | Browser console during Goal 10 flows | No application errors |
+| Production build on one origin (SQLite) | `NODE_ENV=production` server on port 4100 served `/`, `/bookings` (SPA refresh) and hashed assets; `/api/health` 200; unknown `/api` route returned the JSON `404`; staff login and the dashboard loaded with no console errors |
+| PostgreSQL schema and seed | `npm --prefix server run deploy:build` against a disposable PostgreSQL 16 container generated the PostgreSQL client, pushed every table and seeded classes, rooms, sessions, members, bookings, history, co-instructors and alerts |
+| PostgreSQL API smoke | Login, dashboard aggregates, case-insensitive `search=PRIYA`, and the alert list all succeeded on PostgreSQL |
+| PostgreSQL writes | Dismissed an alert twice (idempotent upsert, unique key intact); created a booking with a `CREATED` event, then cancelled it (`STATUS_CHANGED`), on PostgreSQL |
+| PostgreSQL production UI | Production server on port 4101 served the built SPA; staff login opened the dashboard, the alerts badge showed the post-dismissal count of **1**, and the console was clean |
+| Local environment restored | Disposable container removed, Docker Desktop stopped, Prisma client regenerated for SQLite, and the development API/web returned 200 again |
 
 ## Known issues / notes
 
@@ -268,13 +296,19 @@ co-instructors, booking search and docs.
   studio and records only the latest dismissing actor; it is tied to the exact
   expiry date, not a personal inbox. Expired memberships keep alerting until
   dismissed or edited (Decision 24).
-- PostgreSQL deployment is prepared but not exercised yet.
+- PostgreSQL deployment is prepared and was exercised locally against PostgreSQL
+  16 (schema push, seed, search, alerts, booking writes). Render's own build
+  environment and a public URL remain unverified until the owner signs in and
+  applies `render.yaml`. Free Render Postgres expires after 30 days.
 - Browser accessibility snapshots are truncated in this environment; DOM
   inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-Wait for `NEXT`. Then handle the deployment and final submission phase: verify
-the production build, prepare the PostgreSQL schema path, publish the repository
-and a live URL if the environment allows it, and complete `SUBMISSION.md` with
-honest links and limitations. Do not claim a deployment that was not exercised.
+The repository is ready to deploy. When the owner can sign in to Render (or
+provides a Render API key), create a Blueprint from
+`https://github.com/AnnapurnaAdhikari/StudioBook` named `studiobook`, let the
+build use `render.yaml`, then verify the public URL end to end (login, seeded
+dashboard, bookings, alerts, CSV). Replace the pending live URL in
+`SUBMISSION.md` with the verified host and note the free-tier wake time. Do not
+claim a deployment that was not exercised.

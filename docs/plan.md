@@ -1,7 +1,7 @@
 # Plan
 
-> Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–10.
+> Living document, updated after each milestone. This revision covers Phase 0,
+> Goals 1–10 and the production deployment preparation.
 
 ## Strategy
 
@@ -35,7 +35,7 @@ vertical slice before starting the next goal, keeping each goal shippable:
 | 8 | Dashboard and analytics with dependency-free charts | Needs real bookings and attendance data |
 | 9 | Immutable booking history and timeline UI | Wraps the booking operations built in Goals 4–6 |
 | 10 | Membership expiry alerts and dismissal semantics | Depends on members and staff actions |
-| Final | Deployment, seeded demo data, SUBMISSION.md | Must verify live URLs, not just localhost |
+| Final | Deployment, seeded demo data, SUBMISSION.md | Must verify live URLs, not just localhost; blocked on the owner's host account |
 
 ## Estimates vs actuals
 
@@ -56,6 +56,7 @@ booking rules over polish.
 | Goal 8 — dashboard and analytics | 60–90 min | ~45 min including tests, UI, seed history and docs | One scoped analytics endpoint, four headline numbers, status/class breakdowns, an eight-week attendance chart, 6 tests, richer seed history and browser verification for both roles |
 | Goal 9 — immutable booking history | 60–90 min | ~40 min including tests, UI, seed note and docs | Append-only timeline endpoint, scoped reads, staff-only notes, no edit/delete route, history modal on the booking page, 8 tests and browser verification |
 | Goal 10 — membership expiry alerts | 45–60 min | ~35 min including tests, UI and docs | Staff-only alert list for expired and seven-day expiries, navigation count badge, date-keyed dismissal with stale-data protection, 8 tests and browser verification |
+| Deployment preparation | 60–90 min | ~45 min including a real Postgres check and docs | Single-service production mode, SPA serving, Render Blueprint, `deploy:build`, local PostgreSQL 16 verification of schema/seed/search/alerts/booking writes; live URL still needs the owner's Render sign-in |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -110,3 +111,22 @@ brief; they are out of scope until all ten goals and deployment are done.
   already inside the window restores the alert immediately, as required, because
   the key no longer matches. See Decision 24.
 - Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.
+
+## Deployment phase outcome
+
+The code and configuration for hosting are complete:
+
+- Express serves the API and the built SPA from one origin in production.
+- `render.yaml` defines a free web service plus free Render Postgres.
+- `npm --prefix server run deploy:build` generates the PostgreSQL schema and
+  client, pushes it, and seeds demo data.
+- The whole path was run against a disposable PostgreSQL 16 container and in a
+  browser, not only reasoned about.
+
+What remains is account-bound rather than code-bound: a Render workspace must
+sign in (GitHub/Google/email, with hCaptcha) and apply the Blueprint. The
+repository owner's credentials are not available to this session, so the live
+URL is recorded as pending in `SUBMISSION.md` instead of being invented. Once
+the Blueprint is applied, Render builds from `main` automatically; the expected
+URL is the generated `studiobook*.onrender.com` host, and the app's same-origin
+CORS default follows `RENDER_EXTERNAL_URL` without further configuration.

@@ -1,16 +1,17 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–10 (accounts, classes, sessions, bookings, co-instructors,
+> Phase 0, Goals 1–10 (accounts, classes, sessions, bookings, co-instructors,
 > server-side booking search, recurring generation, attendance CSV, the
-> dashboard, the append-only booking timeline and membership expiry alerts).
+> dashboard, the append-only booking timeline and membership expiry alerts) and
+> the prepared production deployment.
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search, the append-only booking timeline, membership alerts and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
-| HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search, the append-only booking timeline, membership alerts and CSV downloads. Holds the JWT and attaches it to API calls. | Vite dev server on `localhost:5173` in development; in production the API process serves the built `client/dist` files |
+| HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. In production it also serves the SPA and its client-side routes. | `localhost:4000` in development; one Node web service in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
 | Auth | JWT (HS256) + bcrypt (bcryptjs) | Stateless bearer tokens, password hashing. | Token issued and verified by the API |
@@ -22,6 +23,18 @@ Browser (React SPA)
 Express API  ──►  Prisma Client  ──►  SQLite (dev) / PostgreSQL (prod)
   │
   └─ auth middleware: verify JWT, reload user + role from DB
+```
+
+The prepared production topology collapses the browser app and API into one
+process, so there is one public origin to deploy and no separate API base URL:
+
+```
+Browser
+  │  HTTPS, same origin
+  ▼
+Render web service (Express)
+  ├─ /api/*  → routes → services → Prisma → Render Postgres
+  └─ *       → client/dist static assets, index.html fallback for SPA routes
 ```
 
 ### Why the API owns every rule
@@ -348,6 +361,44 @@ covered by an automated test.
 7. The alerts page also links into the member directory for the follow-up action
    of extending a membership. Instructors see neither the nav item nor the page,
    and the server check is the authority.
+
+## Production deployment path
+
+The repository contains a Render Blueprint (`render.yaml`) that defines one free
+web service and one free Render Postgres database. It is ready to apply, but no
+public URL exists yet because the Hosting step needs the owner's Render account;
+that is recorded honestly in `SUBMISSION.md` rather than claimed as done.
+
+1. Render builds from the repository root with dev dependencies included (the
+   service sets `NODE_ENV=production`, which would otherwise omit Vite and the
+   Prisma CLI). It installs all three package trees, builds the SPA with
+   `npm --prefix client run build`, then runs `npm --prefix server run
+   deploy:build`.
+2. `deploy:build` generates the PostgreSQL variant of the Prisma schema from the
+   single SQLite source, regenerates the client against that schema, pushes the
+   tables with `prisma db push`, and runs the rerunnable seed. The seed dates
+   memberships and sessions relative to the build time, so the demo data is
+   current on every deploy.
+3. `npm --prefix server start` launches Express on the port Render provides.
+   Express mounts the API first, then serves `client/dist` with a cache-friendly
+   asset policy and an `index.html` fallback for React Router paths. A non-API
+   route or a page refresh therefore returns the SPA shell, while an unknown
+   `/api` route still returns the JSON `404` envelope.
+4. `CLIENT_ORIGIN` defaults to `RENDER_EXTERNAL_URL`, so the same-origin browser
+   calls pass CORS without hard-coding the generated `onrender.com` host. Set it
+   explicitly only for a custom domain.
+5. `JWT_SECRET` is generated by the Blueprint; `DATABASE_URL` is injected from
+   the managed database. No secret is stored in the repository, and the
+   production guard still refuses the development secret.
+6. The health check is `/api/health`. Free web services sleep after inactivity,
+   so the first visit can take about a minute; free Render Postgres instances
+   also expire after 30 days.
+
+This path was exercised locally against a real PostgreSQL 16 container, not only
+against SQLite: schema generation, `db push`, seed, login, the dashboard,
+case-insensitive booking search, alert dismissal (including the duplicate
+upsert) and a booking create/cancel with timeline events all succeeded. The
+remaining unverified step is Render's own build environment and public URL.
 
 ## Security notes
 
