@@ -438,3 +438,33 @@
   booking with an unusually long history would need pagination, but a single
   booking's event count is naturally small.
 
+## Decision 24 — Membership alerts are date-keyed and computed on the server
+
+- **Chose:** A staff-only `GET /api/alerts/memberships` returns every member whose
+  `membershipExpiry` is on or before `today + 7 days`, including memberships that
+  expired in the past. The day count is classified server-side as `EXPIRED` or
+  `EXPIRING`, and the response drives both the alerts page and the navigation
+  count badge. Staff dismiss with a `POST` that includes the expiry date the
+  client displayed. Dismissals are stored with a unique `(memberId, expiryDate)`
+  key and filtered out only while the member's current expiry matches. A stale
+  date returns `409 ALERT_CHANGED`; a member outside the window returns
+  `409 ALERT_NOT_DUE`; repeating a valid dismissal is an idempotent upsert.
+- **Rejected:** A boolean `alertDismissed` flag on `Member`, client-side window
+  filtering, per-staff dismissal lists, auto-clearing expired alerts without a
+  dismissal, and trusting the browser's clock for "today".
+- **Why:** The brief requires a dismissed alert to return if staff set a new,
+  later expiry that later falls within seven days. A date-keyed dismissal gets
+  that behaviour for free: the old dismissal refers to a date that no longer
+  exists. Sending the seen date prevents a stale tab from suppressing a newer
+  alert, and recomputing the window on the server keeps one definition of "today"
+  (the studio's UTC calendar, consistent with sessions) across browsers. Staff
+  only is consistent with the member directory, which already treats expiry as
+  staff data.
+- **Trade-off:** The dismissal is a single studio-wide decision, not a personal
+  inbox, and the row keeps only the latest dismissing staff member. An open alerts
+  page does not roll over at midnight until it refreshes. Expired memberships
+  keep alerting until dismissed or edited, which is intentional but means the
+  badge can stay non-zero for a long time if staff ignore it. At much larger scale
+  the window query would want a materialised "expiring soon" set; at one studio,
+  the indexed `membershipExpiry` scan is cheap.
+

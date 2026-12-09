@@ -1,6 +1,6 @@
 # Submission
 
-> Status: in progress. Phase 0 and Goals 1–9 are complete. Deployment details will
+> Status: in progress. Phase 0 and Goals 1–10 are complete. Deployment details will
 > be filled in during the final submission phase; nothing here claims a live
 > deployment yet.
 
@@ -58,19 +58,22 @@ Additional instructor accounts for co-instructor testing:
 | 7 | Recurring schedule generation and CSV export | Done | Staff repeat a class/instructor/room/time across weekdays and a date range; the server reports created and skipped sessions with room/instructor conflict reasons; a session's complete attendance history downloads as a safe CSV; 11 tests |
 | 8 | Dashboard and analytics | Done | Role-scoped landing view with sessions today, bookings created today, no-shows this week and distinct waitlisted members, status/class breakdowns and an eight-week attendance chart; 6 tests |
 | 9 | Immutable booking history | Done | Append-only per-booking timeline of creation, every status change with old/new status and actor, and staff notes; no edit/delete route exists; 8 tests |
-| 10 | Expiring membership alerts | Not started | |
+| 10 | Expiring membership alerts | Done | Staff-only alerts for expired memberships and expiries within seven days, a navigation count badge, and dismissal tied to the exact expiry date so a new later date brings the alert back; 8 tests |
 
 ## How much time did you actually spend?
 
-Phase 0 + Goals 1–9: roughly 7 hours 20 minutes of wall-clock work, measured
-from the first scaffold file across the nine milestones. The full brief budget is
-12 hours; actuals will be added as the build continues.
+Phase 0 + Goals 1–10: roughly 7 hours 55 minutes of wall-clock work, measured
+from the first scaffold file across the ten milestones. The full brief budget is
+12 hours; the remaining time is reserved for deployment verification and the
+final submission pass.
 
 ## What would you do next, with another 12 hours?
 
-Complete the remaining mandatory goals first, then harden: refresh-token
-rotation, Postgres row-lock verification under real concurrent load, and a
-password-reset flow with a transactional email provider.
+Verify the deployment first, then harden: refresh-token rotation, Postgres
+row-lock verification under real concurrent load, database-level enforcement for
+append-only booking history, and a password-reset flow with a transactional email
+provider. A scheduled membership-expiry job that notifies staff proactively would
+also be a natural next step beyond the in-app alert board.
 
 ## What are you least happy with in this codebase, and why?
 

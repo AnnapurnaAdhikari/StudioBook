@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–9. Later sections will be filled in as those goals happen.
+> Goals 1–10.
 
 ## Strategy
 
@@ -32,7 +32,7 @@ vertical slice before starting the next goal, keeping each goal shippable:
 | 5 | Co-instructors and instructor-scoped views | Extends session access rules from Goal 4 |
 | 6 | Server-side booking search, filters, sort, pagination | Needs bookings in volume |
 | 7 | Recurring generation with overlap detection, attendance CSV | Scheduling convenience on top of sessions |
-| 8 | Dashboard and analytics with Recharts | Needs real bookings and attendance data |
+| 8 | Dashboard and analytics with dependency-free charts | Needs real bookings and attendance data |
 | 9 | Immutable booking history and timeline UI | Wraps the booking operations built in Goals 4–6 |
 | 10 | Membership expiry alerts and dismissal semantics | Depends on members and staff actions |
 | Final | Deployment, seeded demo data, SUBMISSION.md | Must verify live URLs, not just localhost |
@@ -55,6 +55,7 @@ booking rules over polish.
 | Goal 7 — recurring generation and CSV | 60–90 min | ~50 min including tests, UI and docs | Weekday recurrence over a date range with per-date conflict reporting, idempotent duplicates, attendance CSV download, 11 tests and browser verification |
 | Goal 8 — dashboard and analytics | 60–90 min | ~45 min including tests, UI, seed history and docs | One scoped analytics endpoint, four headline numbers, status/class breakdowns, an eight-week attendance chart, 6 tests, richer seed history and browser verification for both roles |
 | Goal 9 — immutable booking history | 60–90 min | ~40 min including tests, UI, seed note and docs | Append-only timeline endpoint, scoped reads, staff-only notes, no edit/delete route, history modal on the booking page, 8 tests and browser verification |
+| Goal 10 — membership expiry alerts | 45–60 min | ~35 min including tests, UI and docs | Staff-only alert list for expired and seven-day expiries, navigation count badge, date-keyed dismissal with stale-data protection, 8 tests and browser verification |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -99,4 +100,13 @@ brief; they are out of scope until all ten goals and deployment are done.
   covering index. The metric definitions (creation date vs current status,
   Monday-based weeks, distinct waitlisted members) are fixed in Decision 20 so
   the numbers cannot drift.
+- Membership alerts are recomputed on every request from `Member.membershipExpiry`,
+  so the list and badge are always current without a scheduler. The trade-off is
+  that an open page does not update itself at midnight; the Refresh button and
+  the next navigation reload it. A dismissal is shared across staff and tied to
+  the exact expiry date, not to a staff member, which matches a single studio
+  alert board. The unique key makes concurrent identical dismissals harmless, but
+  the row records only the most recent actor. Extending an expiry to a date
+  already inside the window restores the alert immediately, as required, because
+  the key no longer matches. See Decision 24.
 - Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.

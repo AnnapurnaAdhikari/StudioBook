@@ -527,5 +527,60 @@ visible in the interface rather than only in a policy document.
    `{ id, name, role }`, so a caller cannot attribute an action to someone else
    or read a password hash.
 
-No separate prompt has been issued for Goal 10 yet.
+## Goal 10 — alerts that come back
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 10 only. The governing
+requirement:
+
+> "Any member whose membership expiry date falls within the next seven days, or
+> has already passed, appears in an alerts area, with a count badge visible in
+> the navigation. Studio staff can dismiss the alert. If staff set a new, later
+> expiry date and that date later falls within seven days again, the alert
+> returns."
+
+Self-imposed constraints: compute the window on the server from the studio date;
+key a dismissal to the exact expiry date that was seen; never let the browser
+decide whether a member is in scope; keep the nav badge in step with edits; and
+make the dismissal semantics visible in the interface and the docs.
+
+### What I got
+
+- `GET /api/alerts/memberships`, staff-only, returning every member whose expiry
+  is on or before `today + 7 days` (expired memberships included), ordered by
+  urgency, with server-classified `EXPIRED`/`EXPIRING` and a day count.
+- `POST /api/alerts/memberships/:memberId/dismiss`, staff-only, with the expiry
+  date the client displayed. Unknown members return `404`; a changed expiry
+  returns `409 ALERT_CHANGED`; a member outside the window returns
+  `409 ALERT_NOT_DUE`; a valid dismissal upserts against the unique
+  `(memberId, expiryDate)` key and returns the new count.
+- An `AlertsProvider` that feeds the staff navigation badge and the alerts page.
+  The badge only appears when the count is above zero, and it refreshes after a
+  dismissal or a member edit.
+- An alerts page listing member, expiry, relative day sentence, expired/expiring
+  badge and a per-row Dismiss action, with an empty state, a refresh action, a
+  link to the member directory and an explanation of when an alert returns.
+- Seed data already put one expired member and one member three days out inside
+  the window, so a fresh database demonstrates the feature without extra rows.
+- 8 tests covering authentication and role blocking, window boundaries (today
+  and exactly seven days), ordering, the empty list, dismissal persistence and
+  idempotency, the alert returning after a new expiry, stale-date rejection,
+  outside-window rejection, validation and unknown members.
+
+### What I corrected
+
+1. **A dismissal that follows the date, not a boolean.** The first design would
+   have set `alertDismissed = true` on the member. That passes the simple case but
+   fails the requirement's return case, because a new expiry would stay hidden.
+   The final table stores the expiry that was dismissed, and the unique key makes
+   the same dismissal harmless.
+2. **The client sends what it saw.** Dismissal takes an `expiryDate` rather than
+   only a member id. The service rejects a mismatch with a `409`, so a stale tab
+   cannot silently suppress an alert that has since changed.
+3. **Server-owned window.** The day count and membership of the window are
+   computed from the API's studio date, not the browser's clock, keeping alerts
+   consistent with the wall-clock session model.
+
+No prompt has been issued yet for the final deployment and submission phase.
 

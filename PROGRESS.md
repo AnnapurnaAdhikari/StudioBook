@@ -5,8 +5,8 @@
 
 ## Current phase
 
-Phase 0 complete. Goals 1–9 complete. **Stopped and waiting for `NEXT` before
-starting Goal 10.**
+Phase 0 complete. Goals 1–10 complete. **Stopped and waiting for `NEXT` before
+the deployment and final submission phase.**
 
 ## Completed goals
 
@@ -22,12 +22,12 @@ starting Goal 10.**
 | 7 | Recurring generation and attendance CSV | Done — 11 tests, UI verified, per-date skip report and authenticated CSV download |
 | 8 | Dashboard and analytics | Done — 6 tests, both roles browser-verified, scoped headline numbers, breakdowns and eight-week chart |
 | 9 | Immutable booking history | Done — 8 tests, both roles browser-verified, append-only timeline, staff notes, no mutation route |
+| 10 | Expiring membership alerts | Done — 8 tests, staff badge and dismissal browser-verified, date-keyed dismissals |
 
 ## Pending goals
 
 | # | Goal | Status |
 |---|------|--------|
-| 10 | Expiring membership alerts | Not started |
 | — | Deployment and final submission | Not started |
 
 ## Stack and environment
@@ -81,13 +81,43 @@ starting Goal 10.**
   timeline of creation, every status change with old/new status and actor, and
   staff notes. Staff can append a note; instructors read only. The API exposes no
   route that can edit or delete an event.
+- Membership alerts for staff at `/alerts` and as a navigation count badge:
+  every membership already expired or expiring within seven days, ordered by
+  urgency, with the expiry date, relative day count and a Dismiss action. A
+  dismissal is keyed to the exact expiry date that was seen, so a new later expiry
+  that comes within the window restores the alert. Instructors have no nav item
+  and the API returns `403`.
 - Seeded demo users, five classes, three rooms, 11 upcoming sessions plus six
   recent past sessions with settled bookings across the eight-week window, six
-  members (one expired), bookings across several classes and all five statuses,
-  four demo bookings on the first session, a demo staff note, and two co-taught
-  sessions.
+  members (including one already expired and one expiring in three days),
+  bookings across several classes and all five statuses, four demo bookings on
+  the first session, a demo staff note, and two co-taught sessions.
 
 ## Files created/modified
+
+### Goal 10 additions
+- Server
+  - `server/src/services/alert.service.js` (window query, classification,
+    date-keyed dismissal with stale-data checks)
+  - `server/src/controllers/alert.controller.js`
+  - `server/src/routes/alert.routes.js` (staff-only `GET /memberships`,
+    `POST /memberships/:memberId/dismiss`)
+  - `server/src/validation/alert.js` (`dismissMembershipAlertSchema`)
+  - `server/src/routes/index.js` (route mount)
+  - `server/tests/alerts.test.js` (8 tests)
+- Client
+  - `client/src/pages/AlertsPage.jsx`
+  - `client/src/context/AlertsContext.jsx` (staff alerts, count, refresh, dismiss)
+  - `client/src/api/alerts.js`
+  - `client/src/components/layout/Sidebar.jsx` (count badge)
+  - `client/src/navigation.js` (staff Alerts item)
+  - `client/src/App.jsx` (staff-only `/alerts` route)
+  - `client/src/main.jsx` (`AlertsProvider`)
+  - `client/src/pages/MembersPage.jsx` (refresh the badge after an expiry edit)
+- Docs
+  - `docs/architecture.md`, `docs/schema.md`, `docs/plan.md`,
+    `docs/decisions.md` (Decision 24), `docs/ai-prompts.md`
+  - `PROGRESS.md`, `SUBMISSION.md`
 
 ### Goal 9 additions
 - Server
@@ -172,10 +202,11 @@ co-instructors, booking search and docs.
   Hop and Contemporary Flow with all five statuses; Priya and Diego co-teach two
   sessions; seeded status events carry the staff actor and one demo staff note is
   added once.
-- No schema migration was needed in Goals 5–9. Recurring patterns are expanded
+- No schema migration was needed in Goals 5–10. Recurring patterns are expanded
   into ordinary `Session` rows; attendance CSV is derived at request time; the
   dashboard aggregates existing `Session` and `Booking` rows; the booking
-  timeline uses the `BookingEvent` table created in Phase 0.
+  timeline uses the `BookingEvent` table created in Phase 0; alerts use the
+  `MembershipAlertDismissal` table created in Phase 0.
 - Browser tests have added local-only data: `Test Booker`, `Jordan Blake`,
   extra sessions on 7/20 Dec and earlier. These are not seed records. The Goal 7
   temporary generation/conflict sessions were deleted after verification.
@@ -184,15 +215,15 @@ co-instructors, booking search and docs.
 
 | Command / check | Result |
 |-----------------|--------|
-| `npm --prefix server test` | 10 files, **107 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6, booking-history 8) |
-| `npm --prefix client run build` | Production build succeeded |
-| Browser (staff): booking history | Opened History on a cancelled booking; modal showed the booked/cancelled times, the append-only notice, and CREATED → STATUS_CHANGED events with old/new status |
-| Browser (staff): add note | Typed and submitted a note; toast “Note added to Luis Romero.” appeared and a new STAFF NOTE entry showed the note plus “By Ava Thompson · Studio staff” |
-| Browser (instructor): booking history | Scoped list showed 22 matches (only Marcus's sessions); the history was read-only with “Instructors can read this timeline. Only studio staff can add notes.” and no textarea or Add note button |
-| Browser: session restore | Staff token restored; the studio-wide list returned to 50 matches |
-| Browser console during Goal 9 flows | No application errors |
-| Browser: mutation surface | The history modal exposed only Close/Add note; no edit, delete or remove control appeared |
-| Seed | Rerunnable; status events gained the staff actor on new rows and one demo note was added without duplicating on rerun |
+| `npm --prefix server test` | 11 files, **115 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6, booking-history 8, alerts 8) |
+| `npm --prefix client run build` | Production build succeeded (1704 modules, 460.03 kB JS) |
+| Browser (staff): alerts list | `/alerts` showed Owen Clarke (expired 5 days ago) and Luis Romero (expires in 3 days) with a navigation badge of **2** and the seven-day window end (16 Dec 2026) |
+| Browser (staff): dismiss | Dismissing Luis removed his row and reduced the badge to **1**; a reload kept the dismissal |
+| Browser (staff): later expiry outside window | Edited Luis to 18 Dec; the badge stayed **1** because the date is outside the seven-day window |
+| Browser (staff): new expiry inside window | Edited Luis to 14 Dec; the alert returned as “Expires in 5 days” and the badge returned to **2**, even though the old 12 Dec dismissal still existed |
+| Browser (instructor): access | No Alerts nav item; direct `/alerts` showed the restricted-area page; `GET /api/alerts/memberships` returned `403 FORBIDDEN` |
+| Browser: session restore | Staff token restored and the badge returned to **2** with both alerts |
+| Browser console during Goal 10 flows | No application errors |
 
 ## Known issues / notes
 
@@ -232,13 +263,18 @@ co-instructors, booking search and docs.
   system”; new events always record the signed-in staff account.
 - Timeline reads return every event for one booking without pagination. A single
   booking's history is naturally small.
+- Membership alerts are recomputed per request, so an open page does not roll
+  over at midnight until it refreshes. A dismissal is shared across staff for the
+  studio and records only the latest dismissing actor; it is tied to the exact
+  expiry date, not a personal inbox. Expired memberships keep alerting until
+  dismissed or edited (Decision 24).
 - PostgreSQL deployment is prepared but not exercised yet.
 - Browser accessibility snapshots are truncated in this environment; DOM
   inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-Wait for `NEXT`. Then implement **Goal 10: expiring membership alerts** only — an
-alerts area for memberships expiring within seven days or already expired, with a
-count badge in the navigation and staff dismissal that reappears when a new later
-expiry date again falls within the window. Include tests, UI, docs and a commit.
+Wait for `NEXT`. Then handle the deployment and final submission phase: verify
+the production build, prepare the PostgreSQL schema path, publish the repository
+and a live URL if the environment allows it, and complete `SUBMISSION.md` with
+honest links and limitations. Do not claim a deployment that was not exercised.

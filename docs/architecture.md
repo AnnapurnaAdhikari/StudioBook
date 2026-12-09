@@ -1,15 +1,15 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–9 (accounts, classes, sessions, bookings, co-instructors,
+> Phase 0 and Goals 1–10 (accounts, classes, sessions, bookings, co-instructors,
 > server-side booking search, recurring generation, attendance CSV, the
-> dashboard and the append-only booking timeline).
+> dashboard, the append-only booking timeline and membership expiry alerts).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search, the append-only booking timeline and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, the analytics dashboard, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search, the append-only booking timeline, membership alerts and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -49,6 +49,7 @@ covered by an automated test.
 | Attendance CSV | Complete | Staff download a session's bookings with member, contact, status and timestamps as an escaped CSV file |
 | Dashboard | Complete | Landing view with four role-scoped headline numbers, status and class breakdowns, and an eight-week attendance chart; all metrics computed server-side |
 | Booking history | Complete | Append-only per-booking timeline of creation, every status change with old/new status and actor, plus staff notes; no edit or delete path exists |
+| Membership alerts | Complete | Staff-only area for memberships already expired or expiring within seven days, with a navigation count badge and dismissal tied to the expiry date that was seen |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -315,6 +316,39 @@ covered by an automated test.
    normal `404` handler. The modal has no edit or delete control and states that
    the record is append-only.
 
+## Request path: membership expiry alerts
+
+1. The protected shell wraps the app in an `AlertsProvider`. For a staff user it
+   calls `GET /api/alerts/memberships`; an instructor never calls the endpoint
+   and would receive `403` if they did. The response feeds both the alerts page
+   and the navigation count badge.
+2. The service computes "today" as a date-only value in the studio's wall-clock
+   calendar and adds seven days. It selects every member whose
+   `membershipExpiry` is on or before that window end, which naturally includes
+   every already-expired membership. Rows are ordered by expiry date then name,
+   so the most urgent alert is first.
+3. Each row is classified server-side: a negative day count is `EXPIRED` and
+   zero through seven is `EXPIRING`. The client formats the relative sentence
+   from the returned day count; it does not recalculate the window against the
+   browser clock.
+4. Dismissal rows are keyed by `(memberId, expiryDate)` where `expiryDate` is the
+   exact membership expiry that was on screen. The list filters out a member only
+   when a dismissal exists for the member's current expiry date. A new later
+   expiry is a different key, so when that date eventually falls inside the
+   seven-day window the alert appears again.
+5. Staff dismiss with `POST /api/alerts/memberships/:memberId/dismiss`, sending
+   the expiry date they saw. The route is staff-only. The service returns `404`
+   for an unknown member, `409 ALERT_CHANGED` when the stored expiry no longer
+   matches, and `409 ALERT_NOT_DUE` when the member is outside the window. A
+   valid dismissal is upserted, so repeating the same dismissal is harmless, and
+   the refreshed count is returned.
+6. The navigation item renders the count as a badge only when it is above zero.
+   Dismissing on the alerts page refreshes the provider, and saving a member on
+   `/members` also refreshes it, so the badge stays in step with expiry edits.
+7. The alerts page also links into the member directory for the follow-up action
+   of extending a membership. Instructors see neither the nav item nor the page,
+   and the server check is the authority.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -358,6 +392,11 @@ covered by an automated test.
   instructors. Notes are staff-only, trimmed and length-limited. The API has no
   update or delete operation for timeline events, so immutability does not
   depend on hiding a button.
+- Membership alerts are staff-only, both for reading the expiry list and for
+  dismissing. The server recomputes the seven-day window from the studio date;
+  the client never decides whether a member is in scope. A dismissal must quote
+  the expiry date the staff member saw, which prevents a stale tab from
+  suppressing a new alert.
 
 ## What was deliberately not built
 
@@ -373,8 +412,6 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Membership alerts are not implemented yet; they arrive in Goal 10. Their
-  table already exists (see `docs/schema.md`).
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

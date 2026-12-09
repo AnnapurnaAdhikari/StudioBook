@@ -237,6 +237,19 @@ against, so editing the member to a new later expiry produces a different
 `expiryDate` and the alert can reappear. This is deliberate: a boolean
 `alertDismissed` flag would suppress the new alert forever.
 
+**Alert windows and dismissal (Goal 10).** The alert list contains every member
+whose `membershipExpiry` is on or before `today + 7 days`, where today is a
+date-only value in the studio's calendar (UTC). That includes memberships that
+expired at any point in the past. A membership is valid through its expiry date,
+so an expiry of today is `EXPIRING` with zero days remaining, not expired. The
+query orders by expiry then name; the service adds `daysUntilExpiry` and
+`EXPIRED`/`EXPIRING`, and both the page and the navigation badge use the same
+response. A dismissal only hides the alert while the member's current expiry
+equals the dismissed `expiryDate`; the unique key makes repeated dismissal
+idempotent. When a member is edited to a new date outside the window, no alert
+shows. If that date later falls inside seven days, it no longer matches the old
+dismissal and the alert returns.
+
 ## Relationship summary
 
 - `User` 1—N `Session` (primary instructor, `primaryInstructorId`).
@@ -274,6 +287,10 @@ against, so editing the member to a new later expiry produces a different
   primary instructors.
 - Refusing to delete a session that has bookings.
 - Append-only semantics of `BookingEvent`.
+- The membership alert window (expired through seven days ahead), the
+  `EXPIRED`/`EXPIRING` classification, and rejecting a dismissal whose expiry
+  date no longer matches the member or is outside the window. The database
+  enforces only the one-dismissal-per-expiry uniqueness.
 
 The line is drawn where portability and migration simplicity matter. Database
 enums and partial indexes would enforce more, but at the cost of two divergent
