@@ -1,14 +1,14 @@
 # Architecture
 
 > Living document. Updated at the end of every milestone. This revision covers
-> Phase 0 and Goals 1–6 (accounts, classes, sessions, bookings, co-instructors
-> and server-side booking search).
+> Phase 0 and Goals 1–7 (accounts, classes, sessions, bookings, co-instructors,
+> server-side booking search, recurring generation and attendance CSV).
 
 ## Moving pieces
 
 | Piece | Technology | Responsibility | Runs where |
 |-------|------------|----------------|------------|
-| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, members, the session booking screen and the studio-wide booking search. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
+| Browser app | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Renders login, the role-aware shell, staff account management, classes, rooms, session scheduling, recurring generation, members, the session booking screen, the studio-wide booking search and CSV downloads. Holds the JWT and attaches it to API calls. | Static build; Vite dev server on `localhost:5173` in development, static hosting in production |
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. | `localhost:4000` in development, a Node host in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
@@ -44,6 +44,8 @@ covered by an automated test.
 | Bookings | Complete | Booked vs Waitlisted by atomic capacity, expiry rejection, cancellation with FIFO promotion, attendance settlement |
 | Co-instructors | Complete | Staff add/remove any number of instructors per session; instructors see one scoped timetable |
 | Booking search | Complete | One server-side list across every visible session with text search, class/session/status filters, sorting and pagination |
+| Recurring generation | Complete | Staff repeat one class/instructor/room/time across selected weekdays and a date range; the batch reports created and skipped sessions with conflict reasons |
+| Attendance CSV | Complete | Staff download a session's bookings with member, contact, status and timestamps as an escaped CSV file |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -203,6 +205,57 @@ covered by an automated test.
 8. Reading is allowed to both roles; creating, cancelling and settling remain
    staff-only and still return `403` for instructors.
 
+## Request path: generating a recurring schedule
+
+1. Staff open a class and choose **Generate schedule**. The modal collects a
+   first and last date, one or more weekdays, a start time, a room, a primary
+   instructor and optional duration/capacity overrides.
+2. `POST /api/sessions/recurring` validates the payload with Zod. The range is
+   inclusive and capped at 366 days; weekdays use `0` (Sunday) to `6`
+   (Saturday), matching JavaScript's `getUTCDay()`; duplicate weekdays and an
+   end date before the start date are rejected with `422`.
+3. The service runs inside one transaction. It checks that the class is not
+   archived and that the instructor and room are valid, then walks the range one
+   UTC day at a time and considers only the selected weekdays.
+4. For each candidate it first checks for a duplicate (same class, date and start
+   time). Duplicates are reported as `DUPLICATE`, which makes a repeated run
+   idempotent. Otherwise the same `assertNoScheduleConflicts` used by manual
+   scheduling checks the room and primary instructor over the adjacent dates.
+5. A clash does not abort the batch. It is returned as a skipped entry with
+   `reason: 'SCHEDULE_CONFLICT'`, a human message and the structured
+   `conflicts` that name the room or instructor. Unexpected errors still roll
+   the whole transaction back, so the report never claims a partial write.
+6. The response is `{ created, skipped, summary }`. `created` contains the new
+   sessions in the same shape as the session list; `skipped` contains
+   `{ date, startTime, reason, message, conflicts }`; `summary` counts
+   candidates, creates and skips. The modal renders the report and refreshes the
+   class session table.
+7. Generation is staff-only. The UI hides the entry point from instructors, and
+   the route returns `403` for an instructor token regardless of the interface.
+
+## Request path: exporting attendance as CSV
+
+1. A staff member clicks **CSV** on a session row. The browser calls
+   `GET /api/sessions/:id/attendance.csv` through Axios with the bearer token and
+   `responseType: 'blob'`, because the route is authenticated and cannot be a
+   plain link.
+2. The service loads the session's class, room and every booking with its member,
+   ordered by member name and booking time. It does not filter by status: the
+   export is the complete attendance/history for that session.
+3. The response is generated on demand, not stored. It contains a header plus one
+   row per booking with class, session date, start time, room, member name,
+   member email, current status, booked time, cancellation time and settlement
+   time.
+4. Cells containing a comma, quote or line break are quoted and internal quotes
+   are doubled. Text beginning with `=`, `+`, `-` or `@` is prefixed with an
+   apostrophe so a member name cannot execute as a spreadsheet formula.
+5. The API sets `Content-Type: text/csv; charset=utf-8` and an
+   `attachment` `Content-Disposition` with a filename derived from the class
+   title, date and start time. The client receives the blob, creates an object
+   URL, triggers the download and releases the URL.
+6. Export is staff-only, matching the booking and settlement surfaces. An
+   instructor token receives `403`; an unknown session returns `404`.
+
 ## Security notes
 
 - bcrypt cost factor 12; passwords are never logged or returned.
@@ -230,6 +283,12 @@ covered by an automated test.
   count cannot reveal hidden bookings.
 - Search, filtering, sorting and pagination are server-side. The browser sends
   parameters and renders one page; it never receives the full table.
+- Recurring generation reuses the schedule-conflict service inside one
+  transaction. A clash is a reported skip, not a client-side decision, so the
+  report and the stored sessions cannot disagree.
+- CSV export is authenticated, staff-only and generated from the database. It
+  quotes every cell that needs it and neutralises spreadsheet formulas in text
+  fields.
 
 ## What was deliberately not built
 
@@ -245,10 +304,9 @@ covered by an automated test.
 - **Native mobile app and offline mode.**
 - Stretch ideas from the brief (payments, reminders, public schedule, payroll)
   are out of scope until all ten mandatory goals are complete.
-- Recurring generation, attendance CSV, analytics, booking history UI and
-  membership alerts are not implemented yet; they arrive in Goals 7–10. Their
-  tables already exist (see `docs/schema.md`). Basic booking events are written
-  now and gain a read API in Goal 9.
+- Analytics, booking history UI and membership alerts are not implemented yet;
+  they arrive in Goals 8–10. Their tables already exist (see `docs/schema.md`).
+  Basic booking events are written now and gain a read API in Goal 9.
 - Concurrent scheduling requests could both pass the overlap check before
   either writes. Studio staffing is a low-concurrency, one-studio workflow, and
   the check runs inside a write transaction; a database exclusion constraint

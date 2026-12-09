@@ -357,5 +357,70 @@ database.
    alphabetical, out-of-scope instructor sessions return an empty page instead of
    `404`, and out-of-range pages clamp to the last page (Decision 16).
 
-No separate prompt has been issued for Goals 7–10 yet.
+## Goal 7 — recurring generation and attendance CSV
+
+### Prompt
+
+The user replied `next`, so this execution covered Goal 7 only. The governing
+requirement:
+
+> "Studio staff can bulk-generate class sessions for a class across a date range
+> from a recurring weekly pattern — the same class, instructor, room and start
+> time repeated each week, for example. The result reports which sessions were
+> created and which were skipped because the chosen instructor or room was
+> already booked in an overlapping window. Separately, export a session's
+> attendance — every booking with its member and final status — as a CSV file."
+
+Self-imposed constraints: reuse the existing schedule-conflict service rather
+than reimplementing overlap rules; keep the entire generation in one transaction
+so a report never describes a partial write; make retries safe; return structured
+skip reasons, not just a count; build the CSV from live rows with proper escaping;
+keep generation and export staff-only.
+
+### What I got
+
+- `recurringSessionSchema`: class, inclusive start/end dates, weekday array
+  (`0`–`6`), start time, instructor, room, optional duration/capacity; rejects an
+  end before the start, duplicate weekdays, a range over 366 days and unknown
+  fields.
+- `POST /api/sessions/recurring` in `session.service.js`: walks each matching
+  weekday, reports `DUPLICATE` for an existing class/date/time, otherwise calls
+  `assertNoScheduleConflicts` and creates the session. A clash becomes a skipped
+  entry with `reason: 'SCHEDULE_CONFLICT'`, a message and structured conflicts.
+  The response is `{ created, skipped, summary }`.
+- `GET /api/sessions/:id/attendance.csv`: every booking with class, session date,
+  start time, room, member name, email, status and booked/cancelled/settled
+  timestamps. RFC-style quoting, doubled quotes, CRLF rows and a formula-injection
+  guard; `text/csv` plus an attachment filename.
+- A **Generate schedule** modal on the class detail page with date range, weekday
+  chips, time, room, instructor, optional overrides, a live candidate count and a
+  created/skipped report with per-date reasons.
+- A **CSV** action on every session row using an authenticated Axios blob and an
+  object-URL download, because a plain link cannot carry the bearer token.
+- 11 tests covering weekly expansion, multiple weekdays, overrides, room and
+  instructor clashes, duplicate/idempotent reruns, validation, archived classes,
+  invalid references, authorisation, CSV content/escaping, empty exports, unknown
+  sessions and instructor denial.
+
+### What I corrected
+
+1. **The report would have disappeared after generation.** My first modal reset
+   effect depended on the `rooms` and `instructors` arrays. The parent reloads
+   after a successful batch, those arrays get new identities, and the effect
+   cleared the result the user was reading. Changed the dependencies to the open
+   flag and class id, with a comment explaining why.
+2. **Redundant completion button.** The result view had an internal **Done**
+   button while the modal footer already had **Close** and **Generate another**;
+   removed the duplicate.
+3. **Cleaned an unused prop** (`onClose`) from the result subcomponent after the
+   duplicate button was removed.
+4. **A browser verification script used `setTimeout` in the tool runtime**, which
+   is not available there. The DOM configuration had already been applied, so I
+   inspected the modal state, confirmed the three matching Mondays and clicked
+   Generate directly. This was a harness limitation, not an app bug.
+5. **Deliberate choices recorded:** generation is synchronous and capped at 366
+   days; an existing class/date/time is a `DUPLICATE` skip so reruns are
+   idempotent; CSV includes every status and is staff-only (Decision 18 and 19).
+
+No separate prompt has been issued for Goals 8–10 yet.
 

@@ -2,9 +2,10 @@
 
 > Living document. This revision covers the schema as created in Phase 0, the
 > session scheduling rules from Goal 3, the booking lifecycle from Goal 4, the
-> co-instructor junction used from Goal 5 and the booking search indexes used in
-> Goal 6. All tables required by the ten goals exist now; the business services
-> that use them are implemented goal by goal.
+> co-instructor junction used in Goal 5, the booking search indexes used in Goal
+> 6 and the recurring generation and attendance CSV behaviour from Goal 7. All
+> tables required by the ten goals exist now; the business services that use them
+> are implemented goal by goal.
 
 The canonical schema is `server/prisma/schema.prisma`. Prisma types map to
 SQLite types locally (`String` → TEXT, `Int` → INTEGER, `Boolean` → INTEGER,
@@ -87,6 +88,22 @@ check before either writes; a PostgreSQL exclusion constraint on `tstzrange`
 would close that gap, but it is not portable to SQLite. The trade-off is
 recorded in `docs/decisions.md`. Deleting a session is refused once any booking
 row exists, preserving history for Goals 4 and 9.
+
+**Recurring generation needs no extra table.** A recurring pattern is an input
+to the API, not a stored schedule template. The service expands it into ordinary
+`Session` rows, so the rest of the system (conflicts, bookings, CSV) has no idea
+a session was generated rather than scheduled by hand. The report of created and
+skipped dates is computed and returned in the response, not persisted. Re-running
+the same pattern is safe because the service treats a session with the same
+class, date and start time as a duplicate and reports it as skipped. The date
+range is capped at 366 days in validation to keep one transaction bounded.
+
+**Attendance CSV is derived, not stored.** No export table or file exists.
+`GET /api/sessions/:id/attendance.csv` reads the session plus its bookings and
+members at request time, so the file always reflects the latest settlement
+state. This keeps the export impossible to drift from the live data and avoids a
+storage or cleanup problem. The trade-off is that a very large session export is
+computed on each request; a single-studio session is small enough.
 
 ### `SessionInstructor` (many-to-many junction)
 

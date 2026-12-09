@@ -288,3 +288,51 @@
   deployment checklist. Unicode case folding can still differ between the two
   engines; names with unusual scripts are matched using each engine's rules.
 
+## Decision 18 — Recurring generation is a synchronous batch with a per-date report
+
+- **Chose:** `POST /api/sessions/recurring` takes one class, instructor, room,
+  start time, an inclusive date range and a set of weekdays (`0`–`6`, matching
+  `getUTCDay()`). It runs in one transaction, expands the pattern into ordinary
+  sessions, and returns `{ created, skipped, summary }`. A room or instructor
+  clash is caught with the same `assertNoScheduleConflicts` used by manual
+  scheduling and recorded as a skipped date instead of failing the whole batch.
+  A same-class/date/start-time occurrence is reported as `DUPLICATE`.
+- **Rejected:** A stored recurring-template table plus a scheduler worker, a
+  client-side loop that posts one session at a time, and aborting the entire
+  batch on the first clash.
+- **Why:** The brief asks for a bulk action whose result reports created and
+  skipped sessions with reasons. Reusing the manual conflict service guarantees
+  the rules cannot diverge, and keeping the report server-generated means the UI
+  cannot claim a session exists when it does not. Reporting duplicates makes a
+  repeated run idempotent, which is important when staff retry after a network
+  error. Ordinary `Session` rows mean bookings, capacity, co-instructors and CSV
+  need no special case for generated occurrences.
+- **Trade-off:** The transaction is bounded by validation to 366 days, and the
+  per-candidate loop performs a duplicate lookup plus an overlap lookup. This is
+  intentionally not a background job; patterns spanning years would need one.
+  The `DUPLICATE` rule is per class/date/start time, so two different classes may
+  still be scheduled at the same time in different rooms, as intended.
+
+## Decision 19 — Attendance CSV is generated on demand, escaped and staff-only
+
+- **Chose:** `GET /api/sessions/:id/attendance.csv` builds the file from the
+  current session and booking rows, sets an attachment filename, and returns
+  every booking (all statuses) with member name, email, status and timestamps.
+  Cells are quoted when needed and text beginning with `=`, `+`, `-` or `@` is
+  prefixed with an apostrophe. The route is staff-only, matching the booking and
+  settlement surfaces.
+- **Rejected:** Storing export files, a background export queue, exporting only
+  `BOOKED`/settled rows, and handing the browser an unauthenticated download URL.
+- **Why:** "Every booking with its member and final status" means the export is
+  the complete session record, not just the current seat holders. Generating it
+  from live data keeps it from drifting and avoids storage or cleanup. The
+  download must be authenticated, so the client fetches a blob through Axios and
+  triggers the save itself rather than using a plain link. Formula neutralisation
+  prevents a member name from executing when staff open the file in Excel.
+- **Trade-off:** The export can be large for a session with a long booking
+  history because it is produced in one response. The file is not reproducible
+  byte-for-byte later if bookings change, which is acceptable because the
+  immutable booking-event timeline in Goal 9 is the audit record, not the CSV.
+  Instructors cannot download attendance under this decision; they also cannot
+  settle bookings, so the export stays with the role that owns attendance.
+

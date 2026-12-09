@@ -1,7 +1,7 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0 and
-> Goals 1–6. Later sections will be filled in as those goals happen.
+> Goals 1–7. Later sections will be filled in as those goals happen.
 
 ## Strategy
 
@@ -52,6 +52,7 @@ booking rules over polish.
 | Goal 4 — bookings | 90–120 min | ~75 min including tests, UI and docs | Members and booking services, 18 tests including simultaneous booking, session-scoped booking modal, seeded members and demo bookings |
 | Goal 5 — co-instructors | 60–75 min | ~45 min including tests, UI and docs | Junction service, scoped `/api/sessions/mine`, staff co-teach modal, instructor timetable, 8 tests and seeded co-taught sessions |
 | Goal 6 — booking search | 60–75 min | ~50 min including tests, UI and docs | Server-side search/filter/sort/pagination, scoped options endpoint, studio-wide bookings page, 13 tests and varied seed bookings |
+| Goal 7 — recurring generation and CSV | 60–90 min | ~50 min including tests, UI and docs | Weekday recurrence over a date range with per-date conflict reporting, idempotent duplicates, attendance CSV download, 11 tests and browser verification |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -79,4 +80,11 @@ brief; they are out of scope until all ten goals and deployment are done.
   B-tree index. A one-studio dataset is small enough; a PostgreSQL deployment
   could add a trigram index if needed. Case-insensitive matching needs the
   `DATABASE_PROVIDER=postgresql` branch documented in Decision 17.
+- Recurring generation checks each candidate inside one transaction. The date
+  range is capped at 366 days (at most 367 candidates) and the transaction
+  timeout is raised to 30 seconds, which is comfortably within a studio-sized
+  batch. A background job would be the next step if patterns spanned years.
+- Attendance CSV is generated on demand and includes every booking, so a
+  session with a very large booking history produces a proportionally larger
+  response. A single studio session does not approach that scale.
 - Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.
