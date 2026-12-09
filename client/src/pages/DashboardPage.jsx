@@ -1,31 +1,54 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, CalendarRange, Check, Clock, ShieldCheck, Users, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  CalendarCheck,
+  CalendarDays,
+  Hourglass,
+  RefreshCw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  UserX,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import { Card, CardBody, CardHeader } from '../components/ui/Card.jsx';
 import Badge from '../components/ui/Badge.jsx';
-import { formatDate, initials, roleLabel } from '../lib/format.js';
+import Button from '../components/ui/Button.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import { InlineLoader } from '../components/ui/Spinner.jsx';
+import StatCard from '../components/dashboard/StatCard.jsx';
+import AttendanceChart from '../components/dashboard/AttendanceChart.jsx';
+import { getErrorMessage } from '../api/client.js';
+import { fetchDashboard } from '../api/dashboard.js';
+import { formatDate, formatDateTime, initials, roleLabel } from '../lib/format.js';
+import {
+  BOOKING_STATUS_LABELS,
+  BOOKING_STATUS_TONES,
+} from '../lib/schedule.js';
 
-const STAFF_PERMISSIONS = [
-  'Create, edit and archive classes',
-  'Schedule sessions with a room and primary instructor',
-  'Add members and set membership expiry',
-  'Create, cancel and settle bookings for any session',
-  'View every session, booking and studio report',
+const STAFF_LINKS = [
+  { to: '/classes', label: 'Classes', icon: BookOpen, hint: 'Browse and schedule' },
+  { to: '/bookings', label: 'Bookings', icon: CalendarCheck, hint: 'Search every booking' },
+  { to: '/members', label: 'Members', icon: Users, hint: 'Membership directory' },
+  { to: '/team', label: 'Team', icon: ShieldCheck, hint: 'Staff and instructors' },
 ];
 
-const INSTRUCTOR_PERMISSIONS = [
-  'See sessions where you are primary or co-instructor',
-  'Open your own timetable from the sidebar',
-  'Find bookings for the sessions you teach',
+const INSTRUCTOR_LINKS = [
+  { to: '/my-sessions', label: 'My sessions', icon: CalendarDays, hint: 'Your timetable' },
+  { to: '/bookings', label: 'My bookings', icon: CalendarCheck, hint: 'Sessions you teach' },
 ];
 
-const INSTRUCTOR_RESTRICTIONS = [
-  'Cannot create classes or sessions',
-  'Cannot add members or create bookings',
-  'Cannot cancel or settle bookings',
-  'Cannot see bookings for sessions you do not teach',
-];
+const STATUS_BARS = {
+  BOOKED: 'bg-emerald-500',
+  WAITLISTED: 'bg-amber-400',
+  ATTENDED: 'bg-sky-500',
+  NO_SHOW: 'bg-red-400',
+  CANCELLED: 'bg-stone-300',
+};
 
 function greeting() {
   const hour = new Date().getHours();
@@ -36,7 +59,30 @@ function greeting() {
 
 export default function DashboardPage() {
   const { user, isStaff } = useAuth();
-  const permissions = isStaff ? STAFF_PERMISSIONS : INSTRUCTOR_PERMISSIONS;
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (quiet) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+    try {
+      setData(await fetchDashboard());
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to load the dashboard.'));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const quickLinks = isStaff ? STAFF_LINKS : INSTRUCTOR_LINKS;
 
   return (
     <div>
@@ -44,138 +90,268 @@ export default function DashboardPage() {
         title={`${greeting()}, ${user.name.split(' ')[0]}`}
         description={
           isStaff
-            ? 'You are signed in to the studio staff workspace.'
-            : 'You are signed in to the instructor workspace.'
+            ? 'The studio today, how bookings are split and how attendance is trending.'
+            : 'Your teaching today, how bookings are split and how attendance is trending.'
         }
         actions={
-          <Badge tone={isStaff ? 'brand' : 'blue'}>
-            {roleLabel(user.role)}
-          </Badge>
+          <>
+            <Badge tone={isStaff ? 'brand' : 'blue'}>{roleLabel(user.role)}</Badge>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => load({ quiet: true })}
+              loading={refreshing}
+              disabled={loading}
+            >
+              {refreshing ? null : <RefreshCw className="h-3.5 w-3.5" />}
+              Refresh
+            </Button>
+          </>
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="What your role can do"
-            description="These permissions are enforced by the API on every request, not just hidden in the interface."
-            action={<ShieldCheck className="h-5 w-5 text-ink-300" />}
-          />
-          <CardBody>
-            <ul className="grid gap-2.5 sm:grid-cols-2">
-              {permissions.map((permission) => (
-                <li key={permission} className="flex items-start gap-2 text-sm text-ink-600">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>{permission}</span>
-                </li>
-              ))}
-            </ul>
-
-            {!isStaff ? (
-              <div className="mt-5 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">
-                  Restrictions
-                </p>
-                <ul className="mt-2 space-y-1.5">
-                  {INSTRUCTOR_RESTRICTIONS.map((restriction) => (
-                    <li key={restriction} className="flex items-start gap-2 text-xs text-ink-500">
-                      <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
-                      <span>{restriction}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </CardBody>
-        </Card>
-
+      {loading ? (
         <Card>
-          <CardHeader title="Your account" />
+          <InlineLoader label="Counting today's studio activity…" />
+        </Card>
+      ) : error ? (
+        <Card>
           <CardBody>
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-sm font-semibold text-white">
-                {initials(user.name)}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <AlertTriangle className="h-4.5 w-4.5" />
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink-900">{user.name}</p>
-                <p className="truncate text-xs text-ink-500">{user.email}</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-ink-800">
+                  The dashboard could not load
+                </p>
+                <p className="mt-0.5 text-xs text-ink-500">{error}</p>
               </div>
+              <Button variant="secondary" size="sm" onClick={() => load()}>
+                Try again
+              </Button>
             </div>
-            <dl className="mt-4 space-y-2.5 border-t border-stone-100 pt-4 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-500">Role</dt>
-                <dd>
-                  <Badge tone={isStaff ? 'brand' : 'blue'}>{roleLabel(user.role)}</Badge>
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-500">Account created</dt>
-                <dd className="text-ink-700">{formatDate(user.createdAt)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-500">Session</dt>
-                <dd className="inline-flex items-center gap-1.5 text-ink-700">
-                  <BadgeCheck className="h-3.5 w-3.5 text-emerald-500" />
-                  Active
-                </dd>
-              </div>
-            </dl>
           </CardBody>
         </Card>
-      </div>
+      ) : data ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Sessions today"
+              value={data.headline.sessionsToday}
+              hint={formatDate(data.period.today)}
+              icon={CalendarDays}
+              accent="brand"
+              to={isStaff ? '/classes' : '/my-sessions'}
+            />
+            <StatCard
+              label="Bookings made today"
+              value={data.headline.bookingsMadeToday}
+              hint="Created today in studio time"
+              icon={UserPlus}
+              accent="green"
+              to="/bookings"
+            />
+            <StatCard
+              label="No-shows this week"
+              value={data.headline.noShowsThisWeek}
+              hint="Current Monday–Sunday week"
+              icon={UserX}
+              accent="red"
+              to="/bookings?status=NO_SHOW"
+            />
+            <StatCard
+              label="Members waitlisted"
+              value={data.headline.waitlistedMembers}
+              hint={
+                isStaff
+                  ? 'Distinct members waiting for a seat'
+                  : 'Distinct members on your waitlists'
+              }
+              icon={Hourglass}
+              accent="amber"
+              to="/bookings?status=WAITLISTED"
+            />
+          </div>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        <Card>
-          <CardBody className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-              <CalendarRange className="h-4.5 w-4.5" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-ink-900">Studio operations</p>
-              <p className="mt-0.5 text-xs leading-5 text-ink-500">
-                Classes, sessions and bookings are managed from the sidebar. Every rule is
-                enforced by the API on each request.
-              </p>
-            </div>
-          </CardBody>
-        </Card>
-        <Card>
-          <CardBody className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-ink-500">
-              <Clock className="h-4.5 w-4.5" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-ink-900">Sessions and attendance</p>
-              <p className="mt-0.5 text-xs leading-5 text-ink-500">
-                {isStaff
-                  ? 'Schedules, attendance and analytics will appear here as the modules ship.'
-                  : 'Your timetable lists every session you lead or co-teach, with a link to each session’s bookings.'}
-              </p>
-              {!isStaff ? (
-                <div className="mt-1.5 flex flex-wrap gap-3">
-                  <Link
-                    to="/my-sessions"
-                    className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
-                  >
-                    Open my sessions
-                  </Link>
+          <div className="mt-5 grid gap-5 lg:grid-cols-3">
+            <Card className="lg:col-span-2">
+              <CardHeader
+                title="Attendance by week"
+                description={
+                  isStaff
+                    ? 'Attended and no-show bookings for sessions in the last eight weeks.'
+                    : 'Attended and no-show bookings on your sessions in the last eight weeks.'
+                }
+                action={<Badge tone="neutral">8 weeks</Badge>}
+              />
+              <CardBody>
+                <AttendanceChart weeks={data.attendanceByWeek} />
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Bookings by status"
+                description="Current status of every booking you can see."
+              />
+              <CardBody>
+                <StatusBreakdown rows={data.breakdowns.byStatus} />
+              </CardBody>
+            </Card>
+          </div>
+
+          <div className="mt-5 grid gap-5 lg:grid-cols-3">
+            <Card className="lg:col-span-2">
+              <CardHeader
+                title="Bookings by class"
+                description={
+                  isStaff
+                    ? 'Every class, ordered by booking volume. Open a class breakdown in the booking list.'
+                    : 'Your classes, ordered by booking volume.'
+                }
+                action={
                   <Link
                     to="/bookings"
                     className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
                   >
-                    Find bookings
+                    All bookings
                   </Link>
-                </div>
-              ) : null}
-            </div>
-          </CardBody>
-        </Card>
-      </div>
+                }
+              />
+              <CardBody>
+                <ClassBreakdown rows={data.breakdowns.byClass} />
+              </CardBody>
+            </Card>
 
-      <div className="mt-5 flex items-center gap-2 rounded-lg border border-stone-200 bg-paper px-4 py-3 text-xs text-ink-500">
-        <Users className="h-3.5 w-3.5 shrink-0 text-ink-400" />
-        Signed in as {user.email} · {roleLabel(user.role)}
-      </div>
+            <Card>
+              <CardHeader title="Jump to" />
+              <CardBody>
+                <div className="space-y-1">
+                  {quickLinks.map((link) => (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      className="group flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-stone-50"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-ink-500 group-hover:bg-brand-50 group-hover:text-brand-700">
+                        <link.icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-ink-800">
+                          {link.label}
+                        </span>
+                        <span className="block text-xs text-ink-500">
+                          {link.hint}
+                        </span>
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 text-ink-300 group-hover:text-brand-600" />
+                    </Link>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex items-center gap-3 border-t border-stone-100 pt-4">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink-900 text-xs font-semibold text-white">
+                    {initials(user.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-ink-900">
+                      {user.name}
+                    </p>
+                    <p className="truncate text-xs text-ink-500">{user.email}</p>
+                  </div>
+                  <Badge tone={isStaff ? 'brand' : 'blue'}>
+                    {roleLabel(user.role)}
+                  </Badge>
+                </div>
+              </CardBody>
+            </Card>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-400">
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              {data.scope.label} · updated {formatDateTime(data.generatedAt)}
+            </span>
+            <span>
+              {isStaff
+                ? 'Every number is calculated on the server from live data.'
+                : 'Only sessions you lead or co-teach are included.'}
+            </span>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function StatusBreakdown({ rows }) {
+  const max = Math.max(1, ...rows.map((row) => row.count));
+
+  return (
+    <div className="space-y-3">
+      {rows.map((row) => (
+        <div key={row.status}>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <Badge tone={BOOKING_STATUS_TONES[row.status] ?? 'neutral'}>
+              {BOOKING_STATUS_LABELS[row.status] ?? row.status}
+            </Badge>
+            <span className="font-medium tabular-nums text-ink-700">
+              {row.count}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+            <div
+              className={`h-full rounded-full ${STATUS_BARS[row.status] ?? 'bg-stone-300'}`}
+              style={{ width: `${(row.count / max) * 100}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ClassBreakdown({ rows }) {
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        icon={BookOpen}
+        title="No bookings yet"
+        description="Once members are booked into a session, the class split appears here."
+      />
+    );
+  }
+
+  const max = Math.max(1, ...rows.map((row) => row.count));
+
+  return (
+    <div className="space-y-3">
+      {rows.map((row) => (
+        <Link
+          key={row.classId}
+          to={`/bookings?classId=${encodeURIComponent(row.classId)}`}
+          className="group block rounded-lg px-1 py-0.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-sm font-medium text-ink-700 group-hover:text-brand-700">
+                {row.title}
+              </span>
+              {row.archived ? <Badge tone="neutral">Archived</Badge> : null}
+            </span>
+            <span className="shrink-0 font-medium tabular-nums text-ink-700">
+              {row.count} {row.count === 1 ? 'booking' : 'bookings'}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+            <div
+              className="h-full rounded-full bg-brand-400 group-hover:bg-brand-500"
+              style={{ width: `${(row.count / max) * 100}%` }}
+            />
+          </div>
+        </Link>
+      ))}
     </div>
   );
 }

@@ -57,14 +57,19 @@ export default function BookingsPage() {
   const [searchParams] = useSearchParams();
 
   const [searchInput, setSearchInput] = useState('');
-  const [filters, setFilters] = useState(() => ({
-    search: '',
-    classId: '',
-    sessionId: searchParams.get('sessionId') ?? '',
-    status: '',
-    sort: 'bookedAt',
-    direction: 'desc',
-  }));
+  const [filters, setFilters] = useState(() => {
+    // Dashboard tiles deep-link here with a status or class filter. Only accept
+    // a status the server knows, so a hand-edited URL cannot send junk.
+    const statusParam = searchParams.get('status');
+    return {
+      search: '',
+      classId: searchParams.get('classId') ?? '',
+      sessionId: searchParams.get('sessionId') ?? '',
+      status: STATUSES.includes(statusParam) ? statusParam : '',
+      sort: 'bookedAt',
+      direction: 'desc',
+    };
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [bookings, setBookings] = useState([]);
