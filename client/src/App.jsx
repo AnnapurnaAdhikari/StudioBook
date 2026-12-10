@@ -5,6 +5,7 @@ import { RequireRole } from './components/RoleGuard.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
+import { PrivacyPage, TermsPage } from './pages/LegalPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ClassesPage from './pages/ClassesPage.jsx';
 import ClassDetailPage from './pages/ClassDetailPage.jsx';
@@ -40,6 +41,9 @@ export default function App() {
       {/* Always processed, even if an older session is still active: the
           incoming token must replace it, not be skipped by PublicOnlyRoute. */}
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
 
       <Route
         element={

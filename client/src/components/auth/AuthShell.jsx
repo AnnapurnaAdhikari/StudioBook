@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { CalendarDays, ShieldCheck, Users } from 'lucide-react';
 
 const highlights = [
@@ -87,6 +88,18 @@ export default function AuthShell({ children }) {
             </div>
           </div>
           {children}
+
+          <p className="mt-8 text-center text-[11px] text-ink-400">
+            <Link to="/privacy" className="underline-offset-2 hover:text-ink-600 hover:underline">
+              Privacy
+            </Link>
+            <span className="px-1.5" aria-hidden="true">
+              ·
+            </span>
+            <Link to="/terms" className="underline-offset-2 hover:text-ink-600 hover:underline">
+              Terms
+            </Link>
+          </p>
         </div>
       </div>
     </div>
