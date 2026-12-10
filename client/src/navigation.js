@@ -67,5 +67,5 @@ export function titleForPath(pathname) {
   const match = [...navItems]
     .sort((a, b) => b.to.length - a.to.length)
     .find((item) => (item.end ? pathname === item.to : pathname.startsWith(item.to)));
-  return match?.label || 'Studio North';
+  return match?.label || 'StudioBook';
 }

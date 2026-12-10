@@ -74,7 +74,7 @@ export default function UsersPage() {
     <div>
       <PageHeader
         title="Team & accounts"
-        description="Studio staff and instructor accounts. Only studio staff can create accounts."
+        description="Studio staff and instructor accounts. Instructors can self-register; new staff accounts are created here."
         actions={
           <Button onClick={openModal}>
             <Plus className="h-4 w-4" />

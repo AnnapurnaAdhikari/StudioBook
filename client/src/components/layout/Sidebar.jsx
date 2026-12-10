@@ -29,11 +29,11 @@ export default function Sidebar({ open, onClose }) {
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-ink-950">
-              N
+              S
             </span>
             <span>
               <span className="block text-sm font-semibold tracking-tight text-white">
-                Studio North
+                StudioBook
               </span>
               <span className="block text-[11px] text-ink-400">Class booking</span>
             </span>
