@@ -683,3 +683,40 @@ The prompt was:
    id and secret. The live site shows the option as disabled until those two
    environment variables are added in Render.
 
+## Goal 13 — final acceptance audit
+
+The prompt was:
+
+> "next"
+
+The next step was not a new feature but a pass over the public site's edge paths:
+the OAuth callback, readable failure states, duplicate registration, sign-out, the
+404 page and the mobile auth layout.
+
+### What I got
+
+- A fix for a real routing bug: `/auth/callback` sat behind `PublicOnlyRoute`, so
+  a Google return while an older session was still active was redirected to `/`
+  and the new token was silently ignored. The callback now always runs, and a
+  token guard stops the initial session restore from overwriting a newer sign-in.
+- Live verification that a valid incoming token replaces the active session
+  (staff → instructor) and an invalid token shows the failure screen and clears
+  the session.
+- Full-page error redirects checked for denied, invalid state, unconfigured and
+  unverified email; all map to readable messages and clear the URL fragment.
+- Duplicate registration shows “An account with that email already exists”;
+  mismatched passwords are blocked in the browser before any request.
+- Sign-out clears the token and returns to `/login`; an unknown SPA route renders
+  the 404 page; a narrow-width screenshot of the registration page confirmed the
+  single-column layout, with the hero panel hidden as intended.
+
+### What I corrected
+
+1. **The callback guard was wrong for OAuth.** Public-only protection is correct
+   for sign-in and registration, but an OAuth callback is an authentication
+   event, not a page an already-signed-in user should be bounced away from.
+2. **Session restore needed a stale-response guard.** Without it, an in-flight
+   `/auth/me` call started with the old token could clear or overwrite the user
+   set by the callback. The effect now applies its result only if the stored token
+   is still the one it started with.
+

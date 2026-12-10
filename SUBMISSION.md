@@ -128,10 +128,11 @@ failing after a click.
 
 ## How much time did you actually spend?
 
-Phase 0 + Goals 1–10 + deployment + the auth extension: roughly 9 hours
-40 minutes of wall-clock work, measured from the first scaffold file across the
-milestones, the PostgreSQL check, applying the Blueprint and building
-registration/Google sign-in. The full brief budget is 12 hours.
+Phase 0 + Goals 1–10 + deployment + the auth extension + the final acceptance
+audit: roughly 10 hours of wall-clock work, measured from the first scaffold
+file across the milestones, the PostgreSQL check, applying the Blueprint,
+building registration/Google sign-in and fixing the OAuth callback edge case.
+The full brief budget is 12 hours.
 
 ## What would you do next, with another 12 hours?
 

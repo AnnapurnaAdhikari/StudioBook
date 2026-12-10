@@ -9,7 +9,9 @@ Phase 0, Goals 1–10, the live deployment and the public auth extension are
 complete. The application is live at **https://studiobook-bzjq.onrender.com** on
 Render's free tier, with a seeded Render PostgreSQL database. The public URL was
 smoke-tested as both roles; instructor registration works, and Google sign-in is
-built and configuration-gated.
+built and configuration-gated. A final acceptance audit also checked the OAuth
+callback, error messages, duplicate registration, sign-out, the 404 page and the
+mobile auth layout.
 
 ## Completed goals
 
