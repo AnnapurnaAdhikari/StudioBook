@@ -17,15 +17,19 @@ export function AuthProvider({ children }) {
     let cancelled = false;
 
     async function restoreSession() {
-      if (!getStoredToken()) {
+      const startingToken = getStoredToken();
+      if (!startingToken) {
         setInitializing(false);
         return;
       }
       try {
         const currentUser = await fetchMe();
-        if (!cancelled) setUser(currentUser);
+        // A sign-in may have replaced the token while this request was in
+        // flight (for example an OAuth callback). Never overwrite that result
+        // with the older session this effect started with.
+        if (!cancelled && getStoredToken() === startingToken) setUser(currentUser);
       } catch {
-        if (!cancelled) {
+        if (!cancelled && getStoredToken() === startingToken) {
           setStoredToken(null);
           setUser(null);
         }

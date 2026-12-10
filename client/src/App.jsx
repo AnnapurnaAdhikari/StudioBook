@@ -37,14 +37,9 @@ export default function App() {
         }
       />
 
-      <Route
-        path="/auth/callback"
-        element={
-          <PublicOnlyRoute>
-            <AuthCallbackPage />
-          </PublicOnlyRoute>
-        }
-      />
+      {/* Always processed, even if an older session is still active: the
+          incoming token must replace it, not be skipped by PublicOnlyRoute. */}
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
       <Route
         element={
