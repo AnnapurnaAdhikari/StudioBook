@@ -22,10 +22,15 @@ generated. IDs are Prisma `cuid()` strings. All timestamps are UTC.
 | `id` | TEXT, PK | cuid |
 | `email` | TEXT, unique | normalised to lowercase by validation |
 | `name` | TEXT | display name |
-| `passwordHash` | TEXT | bcrypt hash, never returned by the API |
-| `role` | TEXT | `STAFF` or `INSTRUCTOR`, validated in application code |
+| `passwordHash` | TEXT | bcrypt hash, never returned by the API; Google-only accounts get a random unusable hash |
+| `role` | TEXT | `STAFF` or `INSTRUCTOR`, validated in application code; public registration always writes `INSTRUCTOR` |
 | `createdAt` | TIMESTAMP | default now |
 | `updatedAt` | TIMESTAMP | auto-updated |
+
+Public registration and Google sign-in reuse this table. There is no separate
+identity or OAuth table: a Google user is matched by verified email, and a new
+email creates an instructor. That keeps the schema unchanged but means a Google
+subject id is not stored, so provider-account changes are resolved by email.
 
 ### `Room`
 
@@ -363,5 +368,7 @@ the Render Blueprint, not assumed from Prisma's documentation. The check covered
   `STATUS_CHANGED` timeline events.
 
 The disposable database was removed afterwards and the local Prisma client was
-regenerated for SQLite. Render's managed database and build environment remain
-the only unverified parts of the deployment path.
+regenerated for SQLite. The same schema is now live on Render PostgreSQL 18 at
+https://studiobook-bzjq.onrender.com, where the deploy build pushed and seeded
+it and both roles were exercised through the public URL. The free Render
+database expires 30 days after creation.

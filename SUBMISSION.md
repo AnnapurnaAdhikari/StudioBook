@@ -1,15 +1,14 @@
 # Submission
 
-> Status: Phase 0, Goals 1–10 and deployment preparation are complete. The
-> application is ready to deploy and its production/PostgreSQL path was verified
-> locally, but there is no public URL yet: Render requires the repository owner's
-> account sign-in. Nothing here claims a live deployment.
+> Status: complete. Phase 0, Goals 1–10 and the deployment are done. The
+> application is live on Render with a seeded PostgreSQL database, and every
+> claim below was verified against the public URL.
 
 ## Links
 
 - **GitHub repository:** https://github.com/AnnapurnaAdhikari/StudioBook
-- **Live application:** pending — see **Deployment** below for exactly what is
-  ready, what was tested, and what blocks the public URL
+- **Live application:** https://studiobook-bzjq.onrender.com
+- **Health check:** https://studiobook-bzjq.onrender.com/api/health
 
 ## Notes for the reviewer
 
@@ -38,63 +37,72 @@ API: `http://localhost:4000` · Web: `http://localhost:5173`
 Additional instructor accounts for co-instructor testing:
 `priya@studio.test` and `diego@studio.test`, both `Instructor123!`.
 
+### Creating an account
+
+The sign-in page links to a public registration form at `/register`. Public
+registration always creates an **instructor** account; studio staff accounts are
+created from the staff-only Team screen so a public form cannot grant studio-wide
+access. The new account is signed in immediately.
+
+**Google sign-in** is implemented end to end (OAuth 2.0 authorization code, signed
+state, server-side code exchange, verified-email matching, instructor
+provisioning). It is **disabled on the live demo** until the owner supplies a
+Google OAuth client. To enable it, add `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` to the Render service with
+`https://studiobook-bzjq.onrender.com/api/auth/google/callback` as an authorised
+redirect URI. The button reports its unavailable state honestly rather than
+failing after a click.
+
 ## Stack
 
 | Layer | What you used | Why |
 |-------|---------------|-----|
 | Frontend | React 19 + Vite 6, Tailwind CSS 4, React Router 7, Axios | Fast SPA development, utility styling, clear routing |
 | Backend | Node.js + Express 4 (ES modules) | Small, explicit HTTP layer with middleware-based auth |
+| Auth | JWT (HS256) + bcryptjs; optional Google OAuth 2.0 | Stateless bearer tokens and hashed passwords; Google code exchange stays server-side and links by verified email |
 | Database | SQLite (development) / PostgreSQL (deployment) via Prisma 6 | Zero-setup relational database locally; provider-portable schema for a managed Postgres deployment |
-| Hosting | Render Blueprint prepared (`render.yaml`): one free web service plus free Render Postgres | One account and one origin; the Node service serves both `/api` and the built SPA. Production path verified locally, public URL pending owner sign-in |
+| Hosting | Render Blueprint (`render.yaml`): one free web service plus free Render Postgres | One account and one origin; the Node service serves both `/api` and the built SPA. Live at `https://studiobook-bzjq.onrender.com` |
 
 ## Deployment
 
-**Prepared and committed**
+**Live now**
 
-- `render.yaml` defines one free Node web service (`studiobook`) and one free
-  Render Postgres database (`studiobook-db`).
-- The build installs dev dependencies, builds the React app, generates the
-  PostgreSQL Prisma client, runs `prisma db push`, and seeds the demo data.
-- The server serves `/api` and the built `client/dist` from the same origin, with
-  an `index.html` fallback for React Router routes.
-- `CLIENT_ORIGIN` defaults to Render's `RENDER_EXTERNAL_URL`, so CORS works on the
-  generated host without hard-coding it. Secrets come from Render; `JWT_SECRET`
-  is generated and no `.env` file is committed.
+- **URL:** https://studiobook-bzjq.onrender.com
+- **Host:** Render, `oregon` region, Blueprint managed from
+  `AnnapurnaAdhikari/StudioBook` on `main`.
+- **Database:** Render PostgreSQL 18, seeded by the deploy build.
+- **Build:** installs dev dependencies, builds the React app, generates the
+  PostgreSQL Prisma client, runs `prisma db push`, and runs the rerunnable seed.
+- **Serving:** the Express process answers `/api/*` and serves the built
+  `client/dist` for every other route, with an `index.html` fallback for React
+  Router. `CLIENT_ORIGIN` defaults to `RENDER_EXTERNAL_URL`, so same-origin CORS
+  works without hard-coding the generated host.
 
-**Verified locally**
+**Verified on the public URL (09–10 Dec 2026)**
 
-- Production mode served the SPA and API from one process; login, dashboard,
-  bookings and a hard refresh on `/bookings` worked in a browser with no console
-  errors.
-- A disposable PostgreSQL 16 container was used to run the exact deployment
-  build: schema generation, `db push`, seed, case-insensitive search, alert
-  dismissal (including the duplicate upsert), and booking create/cancel with
-  timeline events all succeeded. The container and local client were restored
-  afterwards.
-
-**Where it stopped**
-
-Render's dashboard requires an interactive account sign-in (GitHub/Google/email)
-protected by hCaptcha, and no host session, API token or credential was available
-in this environment. The previous repository push used the local Git credential
-manager, which does not authenticate the Render website. Rather than publish a
-tunnel or call localhost "deployed", the live URL is left pending.
-
-**To finish (one step, account owner)**
-
-1. Sign in at <https://dashboard.render.com>.
-2. Choose **New → Blueprint**, select `AnnapurnaAdhikari/StudioBook` on `main`,
-   and apply the detected `render.yaml`.
-3. Wait for the build (the first install plus seed takes a few minutes).
-4. Replace the pending live URL above with the generated
-   `https://studiobook*.onrender.com` host and smoke-test the seeded logins.
+| Check | Result |
+|-------|--------|
+| `GET /api/health` | `200` with `{"status":"ok","service":"studio-booking-api"}` |
+| Staff login | `staff@studio.test` returned a staff token and the studio-wide dashboard |
+| Seeded data | 29 bookings created today, 5 classes, 6 case-insensitive search matches for `PRIYA`, 2 membership alerts |
+| Dashboard UI | “Good afternoon, Ava”, headline metrics, status/class breakdowns and the eight-week chart rendered |
+| SPA deep link | A hard load of `/bookings` returned the app and 20 rows of 29 matches |
+| Alerts badge | Navigation badge showed the server's alert count |
+| Instructor login | `instructor@studio.test` showed the scoped nav (Dashboard, My sessions, Bookings) and an instructor-scoped dashboard |
+| Instructor authorisation | `GET /api/alerts/memberships` and `GET /api/members` returned `403`; booking search returned only the instructor's 12 bookings |
+| Unknown API route | Returned the JSON `404` envelope instead of the SPA |
+| Branding | The live title, auth screens and sidebar show **StudioBook**; no “Studio North” text remains |
+| Registration UI | The public form created an instructor, signed them in, and showed the scoped dashboard |
+| Registered login | The same account signed out and back in with its password |
+| Google capability | `/api/auth/providers` returns `{ google: false, registration: true }`; the live button is disabled with an explanation until OAuth env vars are added |
+| Browser console | No new application errors on the live staff, instructor or registration flows |
 
 **Free-tier notes**
 
-- The free web service sleeps after inactivity; the first load can take about a
-  minute.
-- The free Render Postgres instance expires after 30 days. Re-applying the
-  Blueprint (or moving to a paid database) is needed beyond that.
+- The free web service sleeps after inactivity; the first request after a sleep
+  can take about 50 seconds.
+- The free Render Postgres instance expires 30 days after creation. Re-applying
+  the Blueprint (or moving to a paid database) is needed beyond that.
 - Seeding runs on each deploy so the demo's relative dates stay current. That is
   appropriate for a demo, not for real data.
 
@@ -112,27 +120,30 @@ tunnel or call localhost "deployed", the live URL is left pending.
 | 8 | Dashboard and analytics | Done | Role-scoped landing view with sessions today, bookings created today, no-shows this week and distinct waitlisted members, status/class breakdowns and an eight-week attendance chart; 6 tests |
 | 9 | Immutable booking history | Done | Append-only per-booking timeline of creation, every status change with old/new status and actor, and staff notes; no edit/delete route exists; 8 tests |
 | 10 | Expiring membership alerts | Done | Staff-only alerts for expired memberships and expiries within seven days, a navigation count badge, and dismissal tied to the exact expiry date so a new later date brings the alert back; 8 tests |
+| Extra | Public auth UX | Done | StudioBook branding, instructor self-registration with no role escalation, and config-gated Google sign-in; 15 extra tests (130 total) |
 
 ## How much time did you actually spend?
 
-Phase 0 + Goals 1–10 + deployment preparation: roughly 8 hours 40 minutes of
-wall-clock work, measured from the first scaffold file across the milestones and
-the final deployment pass. The full brief budget is 12 hours.
+Phase 0 + Goals 1–10 + deployment + the auth extension: roughly 9 hours
+40 minutes of wall-clock work, measured from the first scaffold file across the
+milestones, the PostgreSQL check, applying the Blueprint and building
+registration/Google sign-in. The full brief budget is 12 hours.
 
 ## What would you do next, with another 12 hours?
 
-Publish and verify the live Render URL first, then harden: refresh-token
-rotation, Postgres row-lock verification under real concurrent load,
-database-level enforcement for append-only booking history, and a password-reset
-flow with a transactional email provider. A scheduled membership-expiry job that
-notifies staff proactively would also be a natural next step beyond the in-app
-alert board.
+Harden the deployed app first: refresh-token rotation, Postgres row-lock
+verification under real concurrent load, database-level enforcement for
+append-only booking history, and a password-reset flow with a transactional
+email provider. A scheduled membership-expiry job that notifies staff
+proactively would also be a natural next step beyond the in-app alert board.
 
 ## What are you least happy with in this codebase, and why?
 
-The JWT-in-localStorage decision (XSS exposure), the lack of database-level
-enforcement for append-only booking history, and the fact that the live URL is
-still account-bound rather than published. The first two are documented
-trade-offs rather than oversights; the deployment configuration and PostgreSQL
-path are tested locally, but I did not want to label a localhost/tunnel preview a
-real deployment.
+The JWT-in-localStorage decision (XSS exposure) and the lack of database-level
+enforcement for append-only booking history. Both are documented trade-offs
+rather than oversights, but they are the first things I would change for a
+production system. The deployment itself now runs on Render's free tier, which
+sleeps when idle and keeps its Postgres for only 30 days. Google sign-in is
+fully wired but stays disabled on the live demo until a real OAuth client is
+added, which is an account-bound step I could not complete without the owner's
+Google Cloud project.

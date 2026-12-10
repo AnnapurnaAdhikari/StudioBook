@@ -1,7 +1,8 @@
 # Plan
 
 > Living document, updated after each milestone. This revision covers Phase 0,
-> Goals 1–10 and the production deployment preparation.
+> Goals 1–10, the live deployment and the public auth extension (registration
+> and optional Google sign-in).
 
 ## Strategy
 
@@ -35,7 +36,7 @@ vertical slice before starting the next goal, keeping each goal shippable:
 | 8 | Dashboard and analytics with dependency-free charts | Needs real bookings and attendance data |
 | 9 | Immutable booking history and timeline UI | Wraps the booking operations built in Goals 4–6 |
 | 10 | Membership expiry alerts and dismissal semantics | Depends on members and staff actions |
-| Final | Deployment, seeded demo data, SUBMISSION.md | Must verify live URLs, not just localhost; blocked on the owner's host account |
+| Final | Deployment, seeded demo data, SUBMISSION.md | Live URL verified as both roles on Render |
 
 ## Estimates vs actuals
 
@@ -56,7 +57,8 @@ booking rules over polish.
 | Goal 8 — dashboard and analytics | 60–90 min | ~45 min including tests, UI, seed history and docs | One scoped analytics endpoint, four headline numbers, status/class breakdowns, an eight-week attendance chart, 6 tests, richer seed history and browser verification for both roles |
 | Goal 9 — immutable booking history | 60–90 min | ~40 min including tests, UI, seed note and docs | Append-only timeline endpoint, scoped reads, staff-only notes, no edit/delete route, history modal on the booking page, 8 tests and browser verification |
 | Goal 10 — membership expiry alerts | 45–60 min | ~35 min including tests, UI and docs | Staff-only alert list for expired and seven-day expiries, navigation count badge, date-keyed dismissal with stale-data protection, 8 tests and browser verification |
-| Deployment preparation | 60–90 min | ~45 min including a real Postgres check and docs | Single-service production mode, SPA serving, Render Blueprint, `deploy:build`, local PostgreSQL 16 verification of schema/seed/search/alerts/booking writes; live URL still needs the owner's Render sign-in |
+| Deployment preparation | 60–90 min | ~45 min including a real Postgres check and docs | Single-service production mode, SPA serving, Render Blueprint, `deploy:build`, local PostgreSQL 16 verification of schema/seed/search/alerts/booking writes |
+| Deployment and auth extension | 60–90 min | ~55 min including Blueprint, live verification, registration, Google flow, 15 tests and docs | Blueprint applied and verified live; instructor registration, shared auth screens, optional Google OAuth, brand rename |
 
 Actuals are measured from filesystem timestamps for this session, not recalled
 after the fact.
@@ -110,23 +112,26 @@ brief; they are out of scope until all ten goals and deployment are done.
   the row records only the most recent actor. Extending an expiry to a date
   already inside the window restores the alert immediately, as required, because
   the key no longer matches. See Decision 24.
-- Deployment on free tiers can sleep; this will be noted in `SUBMISSION.md`.
+- Deployment on free tiers can sleep; this is noted in `SUBMISSION.md`.
 
 ## Deployment phase outcome
 
-The code and configuration for hosting are complete:
+The deployment is complete and live at
+**https://studiobook-bzjq.onrender.com**:
 
 - Express serves the API and the built SPA from one origin in production.
 - `render.yaml` defines a free web service plus free Render Postgres.
 - `npm --prefix server run deploy:build` generates the PostgreSQL schema and
   client, pushes it, and seeds demo data.
-- The whole path was run against a disposable PostgreSQL 16 container and in a
-  browser, not only reasoned about.
+- The Blueprint was applied from the public repository; Render built and reached
+  **Live**, and the seeded app was checked as both roles on the public URL.
+- Before applying it, the whole path was run against a disposable PostgreSQL 16
+  container, not only reasoned about.
 
-What remains is account-bound rather than code-bound: a Render workspace must
-sign in (GitHub/Google/email, with hCaptcha) and apply the Blueprint. The
-repository owner's credentials are not available to this session, so the live
-URL is recorded as pending in `SUBMISSION.md` instead of being invented. Once
-the Blueprint is applied, Render builds from `main` automatically; the expected
-URL is the generated `studiobook*.onrender.com` host, and the app's same-origin
-CORS default follows `RENDER_EXTERNAL_URL` without further configuration.
+After deployment I added the requested public auth UX: StudioBook branding, an
+instructor registration page, shared auth chrome, and optional Google sign-in.
+Registration and Google flows are tested server-side; Google's live consent
+screen stays configuration-gated until an OAuth client is added to the host.
+
+Free-tier limits are recorded in `SUBMISSION.md`: the service sleeps when idle
+and the free Postgres expires after 30 days.

@@ -630,13 +630,56 @@ PostgreSQL path, publish the repository and live URL if possible, and complete
    (`$alerts.alerts[0].member.name`, `$created.id`). The API returns `name` at
    the top level and wraps created bookings. I inspected the JSON and corrected
    the probe instead of changing working server code.
-3. **I did not fake the live URL.** Render's sign-in is behind an account and
-   hCaptcha, and no host session or API token was available. Rather than call a
-   tunnel or localhost "deployed", I stopped at the account boundary and
-   documented exactly what is ready and what is pending.
+3. **I did not fake the live URL.** The first attempt stopped at Render's
+   account boundary rather than calling a tunnel or localhost "deployed". After
+   the owner signed in, I applied the Blueprint and verified the real public URL
+   before updating `SUBMISSION.md`.
 4. **I chose one service over the brief's suggested three-tier example.**
    Vercel plus Render plus Supabase would mean three accounts and a
    cross-origin API URL. A single Express process serving both the API and the
    built SPA needs one account and one origin, and still uses a managed Postgres
    database. The trade-offs are recorded as Decision 25.
+
+## Goal 12 — branding, registration and Google sign-in
+
+The prompt was:
+
+> "continue whatever u were doing, also the webstie name is studioBook not studio
+> north, also there is no registration page, directly sign in page, so, generate
+> registrstion page, also include the directly eith google account login option"
+
+### What I got
+
+- Every "Studio North" reference became **StudioBook**, including the page title,
+  sidebar, auth hero and favicon.
+- A public `/register` page and `POST /api/auth/register`, creating instructor
+  accounts and signing the new user straight in.
+- Shared `AuthShell` and `GoogleButton` components so sign-in, registration and
+  the OAuth callback have consistent branding.
+- A real Google OAuth 2.0 authorization-code flow with a signed state token,
+  server-side code exchange, verified-email matching and config-gated UI.
+- 15 new tests (8 registration, 7 Google), taking the suite to 130.
+
+### What I corrected and decided
+
+1. **Registration cannot choose a role.** The public form always writes
+   `INSTRUCTOR`; accepting a `role` field would let anyone grant themselves
+   studio-wide access. Staff accounts stay staff-created. A test explicitly sends
+   `role: 'STAFF'` and asserts the stored role is still `INSTRUCTOR`.
+2. **The Google button is disabled, not dead, when unconfigured.** The first
+   draft would have shown a button that redirected to Google with an empty client
+   id. The API now reports `{ google }` through `/api/auth/providers`, and the
+   page explains the missing configuration instead of failing after a click.
+3. **The OAuth token goes in the URL fragment.** Putting it in a query string
+   would write the JWT into access logs and proxy history. The callback page reads
+   the fragment and immediately clears it with `history.replaceState`.
+4. **Google matches by verified email rather than adding a schema table.** This
+   keeps the deployed schema unchanged and lets an existing instructor keep their
+   sessions. The trade-off — no stored provider subject and no unlink UI — is
+   recorded as Decision 27.
+5. **The real Google consent leg needs the owner's OAuth client.** The state
+   round-trip, callback, exchange, profile, role and error paths are tested with a
+   stubbed Google, but I did not claim a live Google login without a real client
+   id and secret. The live site shows the option as disabled until those two
+   environment variables are added in Render.
 

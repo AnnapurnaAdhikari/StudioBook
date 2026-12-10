@@ -3,8 +3,9 @@
 > Living document. Updated at the end of every milestone. This revision covers
 > Phase 0, Goals 1–10 (accounts, classes, sessions, bookings, co-instructors,
 > server-side booking search, recurring generation, attendance CSV, the
-> dashboard, the append-only booking timeline and membership expiry alerts) and
-> the prepared production deployment.
+> dashboard, the append-only booking timeline and membership expiry alerts),
+> public instructor registration, optional Google sign-in, and the live Render
+> deployment.
 
 ## Moving pieces
 
@@ -14,7 +15,7 @@
 | HTTP API | Node.js 26 + Express 4 (ES modules) | Authentication, authorisation, validation, business rules, all database access. In production it also serves the SPA and its client-side routes. | `localhost:4000` in development; one Node web service in production |
 | Data access | Prisma 6 | Typed queries, schema management, interactive transactions for schedule validation. | Inside the API process |
 | Database | SQLite in development; PostgreSQL for deployment | Durable relational storage with foreign keys and transactions. | Local file `server/prisma/dev.db`; managed Postgres in production |
-| Auth | JWT (HS256) + bcrypt (bcryptjs) | Stateless bearer tokens, password hashing. | Token issued and verified by the API |
+| Auth | JWT (HS256) + bcrypt (bcryptjs); optional Google OAuth 2.0 | Stateless bearer tokens, password hashing, verified-email Google sign-in. | Token issued and verified by the API; Google authorization code exchanged server-side |
 
 ```
 Browser (React SPA)
@@ -63,6 +64,7 @@ covered by an automated test.
 | Dashboard | Complete | Landing view with four role-scoped headline numbers, status and class breakdowns, and an eight-week attendance chart; all metrics computed server-side |
 | Booking history | Complete | Append-only per-booking timeline of creation, every status change with old/new status and actor, plus staff notes; no edit or delete path exists |
 | Membership alerts | Complete | Staff-only area for memberships already expired or expiring within seven days, with a navigation count badge and dismissal tied to the expiry date that was seen |
+| Public authentication | Complete | Instructor self-registration, password sign-in, and optional Google sign-in gated by server-reported configuration |
 
 ## Request path: signing in and opening the staff-only team screen
 
@@ -86,6 +88,40 @@ covered by an automated test.
 7. If the API returns `401` for any non-login request, the Axios interceptor
    clears the token and emits an event; `AuthContext` signs the UI out and the
    protected route sends the browser to `/login`.
+
+## Request path: registration and Google sign-in
+
+1. `/register` posts `{ name, email, password }` to `POST /api/auth/register`.
+   Zod normalises and validates the body, and the service writes the account
+   with the `INSTRUCTOR` role. The role is not accepted from the request, so a
+   public form cannot create studio staff. A duplicate email returns
+   `409 EMAIL_IN_USE`; the unique index also settles simultaneous attempts.
+   Success returns `201` with a JWT, and the browser lands on the scoped
+   instructor dashboard.
+2. The sign-in and registration screens call `GET /api/auth/providers`. The
+   server reports `{ google, registration }` by checking whether
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are configured. The Google
+   control is enabled only for a configured deployment, so the button never
+   dead-ends by accident.
+3. Pressing **Continue with Google** performs a full-page navigation to
+   `GET /api/auth/google`, not an Axios call. The server redirects to Google's
+   consent screen with the client id, the derived redirect URI, the
+   `openid email profile` scope and a signed 10-minute state JWT. No secret or
+   access token reaches the browser at this point.
+4. Google redirects to `GET /api/auth/google/callback`. The server verifies the
+   state signature and audience, exchanges the authorization code at
+   `oauth2.googleapis.com/token`, and reads the profile from the OpenID userinfo
+   endpoint. An unverified email is rejected with `GOOGLE_EMAIL_UNVERIFIED`.
+5. A verified email is matched to an existing account. A new email creates an
+   instructor account with a random unusable password hash, so Google and
+   password accounts share one `User` model and Google can never create staff.
+   The API redirects to `/auth/callback#token=<jwt>`; the fragment is never sent
+   to a server or access log. The page stores the token, calls
+   `GET /api/auth/me`, and enters the app. Failures redirect to
+   `/login#error=<code>`, which the sign-in page turns into a readable message.
+6. Both registration and Google sign-in are rate limited, and both ultimately
+   issue the same 12-hour JWT described above. The callback is stateless: the
+   signed state proves the flow started at this API without a session store.
 
 ## Request path: creating and archiving a class
 
@@ -365,9 +401,9 @@ covered by an automated test.
 ## Production deployment path
 
 The repository contains a Render Blueprint (`render.yaml`) that defines one free
-web service and one free Render Postgres database. It is ready to apply, but no
-public URL exists yet because the Hosting step needs the owner's Render account;
-that is recorded honestly in `SUBMISSION.md` rather than claimed as done.
+web service and one free Render Postgres database. It is applied and live at
+**https://studiobook-bzjq.onrender.com**; the Blueprint tracks `main`, so pushes
+rebuild and reseed the demo.
 
 1. Render builds from the repository root with dev dependencies included (the
    service sets `NODE_ENV=production`, which would otherwise omit Vite and the
@@ -394,11 +430,13 @@ that is recorded honestly in `SUBMISSION.md` rather than claimed as done.
    so the first visit can take about a minute; free Render Postgres instances
    also expire after 30 days.
 
-This path was exercised locally against a real PostgreSQL 16 container, not only
-against SQLite: schema generation, `db push`, seed, login, the dashboard,
-case-insensitive booking search, alert dismissal (including the duplicate
-upsert) and a booking create/cancel with timeline events all succeeded. The
-remaining unverified step is Render's own build environment and public URL.
+This path is live at **https://studiobook-bzjq.onrender.com**. The public URL
+was exercised as both roles: health, staff login, seeded dashboard, booking
+search, the alerts badge, a hard refresh on `/bookings`, instructor scoping and
+`403`s on staff-only endpoints. Before the Blueprint was applied, the same build
+was run against a disposable PostgreSQL 16 container, including alert dismissal
+and booking create/cancel with timeline events. Render's free web service sleeps
+when idle and its free Postgres expires after 30 days.
 
 ## Security notes
 
@@ -409,6 +447,12 @@ remaining unverified step is Render's own build environment and public URL.
 - Helmet sets standard security headers; CORS only allows configured origins.
 - Role checks are server-side and read from the database, not trusted from the
   token payload.
+- Registration always writes `INSTRUCTOR`; the role is not read from the request.
+- Google OAuth uses a signed, short-lived `state` JWT and exchanges the code
+  server-side. Only verified Google emails are accepted, and the resulting app
+  token is returned in a URL fragment rather than a query string or cookie.
+  Google secrets live only in environment variables, and Google sign-in is
+  reported as unavailable when they are absent.
 - Validation errors and unexpected errors are normalised into a stable JSON
   error envelope. Internal error detail is hidden in production.
 - Schedule validation is server-side and transactional; the UI's disabled
@@ -451,8 +495,13 @@ remaining unverified step is Render's own build environment and public URL.
 
 ## What was deliberately not built
 
-- **Self-service registration.** Accounts are created by studio staff, which
-  matches how a studio actually onboards employees. There is no public sign-up.
+- **Self-service staff registration.** Instructor accounts can be created from
+  the public registration page or a Google sign-in, but the staff role remains
+  staff-managed. A public form that could grant studio-wide access would be a
+  privilege-escalation hole, not a feature.
+- **Google account linking management.** Google sign-in links by verified email
+  and does not let a user unlink or choose a different provider. A dedicated
+  identities table and link/unlink settings are the next step if that mattered.
 - **Server-side token revocation.** Logout is a client-side discard of a
   stateless JWT. A denylist or refresh-token rotation is the next step if
   immediate revocation became a requirement; the trade-off is recorded in

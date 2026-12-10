@@ -5,10 +5,11 @@
 
 ## Current phase
 
-Phase 0, Goals 1–10 and deployment preparation are complete. **The live URL is
-still pending because Render requires the repository owner's account sign-in.**
-The code, production serving, PostgreSQL path and Render Blueprint are ready and
-tested locally.
+Phase 0, Goals 1–10, the live deployment and the public auth extension are
+complete. The application is live at **https://studiobook-bzjq.onrender.com** on
+Render's free tier, with a seeded Render PostgreSQL database. The public URL was
+smoke-tested as both roles; instructor registration works, and Google sign-in is
+built and configuration-gated.
 
 ## Completed goals
 
@@ -25,12 +26,13 @@ tested locally.
 | 8 | Dashboard and analytics | Done — 6 tests, both roles browser-verified, scoped headline numbers, breakdowns and eight-week chart |
 | 9 | Immutable booking history | Done — 8 tests, both roles browser-verified, append-only timeline, staff notes, no mutation route |
 | 10 | Expiring membership alerts | Done — 8 tests, staff badge and dismissal browser-verified, date-keyed dismissals |
+| — | Public auth extension | Done — 15 tests, StudioBook branding, instructor registration, optional Google OAuth with a signed state and verified-email linking |
 
-## Pending goals
+## Final phase
 
 | # | Goal | Status |
 |---|------|--------|
-| — | Deployment and final submission | Prepared; live Render hosting blocked on the owner's sign-in |
+| — | Deployment and final submission | Done — live on Render at https://studiobook-bzjq.onrender.com, seeded PostgreSQL, both roles verified |
 
 ## Stack and environment
 
@@ -41,6 +43,8 @@ tested locally.
 - Express 4 (ESM) + Prisma 6 + Zod + JWT + bcryptjs + Helmet + rate limiting.
 - Test tooling: Vitest 3 + Supertest.
 - Local URLs: API `http://localhost:4000`, web `http://localhost:5173`.
+- Live URL: `https://studiobook-bzjq.onrender.com` (Render free web service +
+  PostgreSQL 18; sleeps when idle, database expires after 30 days).
 - Production preview (single service): `NODE_ENV=production` + built client on
   `http://localhost:4100`; not committed as a running process.
 
@@ -100,6 +104,35 @@ tested locally.
 
 ## Files created/modified
 
+### Public auth extension additions
+- Server
+  - `server/src/validation/auth.js` (`registerSchema`, no role field)
+  - `server/src/services/auth.service.js` (`register`, forced `INSTRUCTOR`)
+  - `server/src/services/google.service.js` (signed state, code exchange,
+    verified-email matching, instructor provisioning, error slugs)
+  - `server/src/controllers/auth.controller.js` (`registerAccount`, `providers`,
+    `googleStart`, `googleCallback`)
+  - `server/src/routes/auth.routes.js` (register, providers, Google routes)
+  - `server/src/middleware/rateLimit.js` (`registerLimiter`)
+  - `server/src/config/env.js` (optional Google client id/secret/redirect URI,
+    `primaryClientOrigin`, `apiOrigin`)
+- Client
+  - `client/src/components/auth/AuthShell.jsx` (shared auth branding/layout)
+  - `client/src/components/auth/GoogleButton.jsx` (enabled/disabled states)
+  - `client/src/pages/RegisterPage.jsx`
+  - `client/src/pages/AuthCallbackPage.jsx`
+  - `client/src/pages/LoginPage.jsx` (providers, Google, registration link,
+    OAuth error messages)
+  - `client/src/context/AuthContext.jsx` (`register`, `completeLogin`)
+  - `client/src/api/auth.js` (`registerRequest`, `fetchAuthProviders`,
+    `googleSignInUrl`)
+  - `client/src/App.jsx` (`/register`, `/auth/callback`)
+  - `client/index.html`, `favicon.svg`, `navigation.js`, `Sidebar.jsx`,
+    `UsersPage.jsx` (StudioBook branding/copy)
+- Tests
+  - `server/tests/auth-register.test.js` (8)
+  - `server/tests/google-oauth.test.js` (7)
+
 ### Deployment preparation additions
 - Production serving
   - `server/src/app.js` (serves `client/dist` in production, SPA fallback,
@@ -116,6 +149,10 @@ tested locally.
   - `docs/decisions.md` (Decision 25)
   - `docs/ai-prompts.md` (history split and deployment prompts)
   - `PROGRESS.md`, `SUBMISSION.md`
+- Hosting
+  - Render Blueprint `studiobook` (web service `srv-dccjdanf3r2c73fp8dgg` +
+    PostgreSQL 18 `studiobook-db`), live at
+    https://studiobook-bzjq.onrender.com
 
 ### Goal 10 additions
 - Server
@@ -237,7 +274,7 @@ co-instructors, booking search and docs.
 
 | Command / check | Result |
 |-----------------|--------|
-| `npm --prefix server test` | 11 files, **115 tests passed** (auth 10, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6, booking-history 8, alerts 8) |
+| `npm --prefix server test` | 13 files, **130 tests passed** (auth 10, registration 8, Google 7, authorization 7, classes 11, sessions 15, bookings 18, co-instructors 8, booking-search 13, recurring 11, dashboard 6, booking-history 8, alerts 8) |
 | `npm --prefix client run build` | Production build succeeded (1704 modules, 460.03 kB JS) |
 | Browser (staff): alerts list | `/alerts` showed Owen Clarke (expired 5 days ago) and Luis Romero (expires in 3 days) with a navigation badge of **2** and the seven-day window end (16 Dec 2026) |
 | Browser (staff): dismiss | Dismissing Luis removed his row and reduced the badge to **1**; a reload kept the dismissal |
@@ -252,6 +289,17 @@ co-instructors, booking search and docs.
 | PostgreSQL writes | Dismissed an alert twice (idempotent upsert, unique key intact); created a booking with a `CREATED` event, then cancelled it (`STATUS_CHANGED`), on PostgreSQL |
 | PostgreSQL production UI | Production server on port 4101 served the built SPA; staff login opened the dashboard, the alerts badge showed the post-dismissal count of **1**, and the console was clean |
 | Local environment restored | Disposable container removed, Docker Desktop stopped, Prisma client regenerated for SQLite, and the development API/web returned 200 again |
+| Live Render health | `https://studiobook-bzjq.onrender.com/api/health` returned `200` with `{"status":"ok"}` |
+| Live Render staff API | Staff login returned a staff token; dashboard reported 29 bookings made today, 5 classes, search `PRIYA` returned 6, alerts returned 2 |
+| Live Render staff UI | Dashboard rendered the seeded metrics, breakdowns and eight-week chart; nav badge showed 2 alerts; browser console clean |
+| Live Render SPA route | Hard load of `/bookings` returned the app with 20 rows of 29 matches (React Router fallback working) |
+| Live Render instructor | Instructor login showed Dashboard / My sessions / Bookings only, scoped dashboard, 12 bookings, and `403` on alerts and members |
+| Live Render API 404 | An unknown `/api` path returned the JSON `404` envelope, not the SPA HTML |
+| Live Render first build | Blueprint sync created the service and database and reached **Live** |
+| Live Render branding | The live title, sign-in/registration screens and sidebar show **StudioBook**; no “Studio North” text remains |
+| Live Render registration | The public form created an instructor (`Robin Vale`), signed them in, and landed on the scoped dashboard with no console errors |
+| Live Render registered login | Signed out and back in with the registered password; the same instructor account loaded |
+| Live Render Google state | `/api/auth/providers` returns `{ google: false, registration: true }`; the button is disabled with an explanation rather than offering a dead link |
 
 ## Known issues / notes
 
@@ -296,19 +344,27 @@ co-instructors, booking search and docs.
   studio and records only the latest dismissing actor; it is tied to the exact
   expiry date, not a personal inbox. Expired memberships keep alerting until
   dismissed or edited (Decision 24).
-- PostgreSQL deployment is prepared and was exercised locally against PostgreSQL
-  16 (schema push, seed, search, alerts, booking writes). Render's own build
-  environment and a public URL remain unverified until the owner signs in and
-  applies `render.yaml`. Free Render Postgres expires after 30 days.
+- PostgreSQL deployment is live on Render: PostgreSQL 18, schema pushed and
+  seeded during the deploy build, exercised through the public URL as both roles.
+  Free Render Postgres expires 30 days after creation and the free web service
+  sleeps when idle (first request can take ~50 seconds). Render's Blueprint keeps
+  the service in sync with `main`, so a future push also reseeds relative dates.
+- Public registration can only create instructors; that is deliberate, and staff
+  accounts remain staff-created. There is no email-verification step, so a
+  throwaway instructor account is possible but sees no other instructor's data.
+- Google sign-in is optional and disabled on the live demo until
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are added in Render. It links by
+  verified email and does not store a Google subject id, so there is no
+  link/unlink management UI (Decision 27).
 - Browser accessibility snapshots are truncated in this environment; DOM
   inspection + screenshots are used. Not an app bug.
 
 ## Next action
 
-The repository is ready to deploy. When the owner can sign in to Render (or
-provides a Render API key), create a Blueprint from
-`https://github.com/AnnapurnaAdhikari/StudioBook` named `studiobook`, let the
-build use `render.yaml`, then verify the public URL end to end (login, seeded
-dashboard, bookings, alerts, CSV). Replace the pending live URL in
-`SUBMISSION.md` with the verified host and note the free-tier wake time. Do not
-claim a deployment that was not exercised.
+The assignment is deployed and verified. To enable Google sign-in, create an
+OAuth 2.0 Web client in Google Cloud Console with
+`https://studiobook-bzjq.onrender.com/api/auth/google/callback` as an authorised
+redirect URI, then add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Render
+environment variables and redeploy. If the free database is past its 30-day
+window, re-apply the Blueprint or move `studiobook-db` to a paid plan. A push to
+`main` triggers the Blueprint deploy, which rebuilds and reseeds the demo.

@@ -491,19 +491,78 @@
   code (`existsSync` guard, static middleware, SPA fallback) and leaves
   development and tests untouched because it only runs when `NODE_ENV` is
   `production`.
-- **Verification:** Before writing the Blueprint I ran the deployment build
-  against a disposable PostgreSQL 16 container: schema push, seed, login,
-  dashboard, case-insensitive search, idempotent alert dismissal, and booking
-  creation/cancellation with timeline events all worked. The client was also
-  served by the production Express process and exercised in a browser, including
-  a page refresh on `/bookings`. The local client was then regenerated for
-  SQLite and the container removed.
+- **Verification:** The Blueprint was applied from the public repository on the
+  live Render account and reached **Live** at
+  https://studiobook-bzjq.onrender.com. The deploy build pushed and seeded
+  PostgreSQL 18. Health, staff login, the seeded dashboard, search, the alerts
+  badge, a hard refresh on `/bookings`, instructor scoping and staff-only `403`s
+  were all checked on the public URL. Earlier, the same build was run against a
+  disposable PostgreSQL 16 container, including idempotent alert dismissal and
+  booking create/cancel with timeline events.
 - **Trade-off:** A single free instance cannot scale horizontally, and the free
   Render Postgres instance expires after 30 days. Free web services sleep, so the
   first request may take about a minute. Seeding on every deploy is right for a
   demo but wrong for real data; a production system would use migrations and a
-  one-time seed. A live URL still requires the repository owner to sign in to
-  Render and apply the Blueprint — the configuration is committed and tested,
-  but no URL is claimed until that happens. These limits are restated in
-  `SUBMISSION.md`.
+  one-time seed. These limits are restated in `SUBMISSION.md`.
+
+## Decision 26 — Public registration creates instructors only
+
+- **Chose:** A `/register` page and `POST /api/auth/register` that accept name,
+  email and password, always write the `INSTRUCTOR` role, and return a JWT so the
+  new account can start immediately. A supplied `role` field is ignored, a
+  duplicate email returns `409 EMAIL_IN_USE`, and registration has its own rate
+  limiter.
+- **Rejected:** Letting the form choose between staff and instructor; creating
+  staff accounts from a public form; sending a verification email (no mail
+  provider); and leaving the app sign-in-only.
+- **Why:** A public form that can mint a staff account would defeat the entire
+  authorisation model: staff can see every member, booking and membership
+  expiry. Instructor accounts are the lower-privilege role and see only sessions
+  they teach, so self-onboarding is safe even before staff assign work. Returning
+  a token makes the happy path one step, and reusing the existing bcrypt and JWT
+  code keeps one auth mechanism.
+- **Verification:** Eight API tests cover the happy path, login with the new
+  password, email normalisation, duplicate rejection, short/invalid input and an
+  attempted `role: 'STAFF'` escalation. The browser flow was exercised locally:
+  the form created an instructor, landed on the scoped dashboard, and the same
+  account could sign out and back in.
+- **Trade-off:** Anyone can create an instructor account that has no sessions
+  until staff assign them. That is intentional, but a real studio would want
+  email verification or an invite step before the account appears in staff
+  planning screens. The account model still has no email-verification state.
+
+## Decision 27 — Google sign-in is optional, server-configured, and links by verified email
+
+- **Chose:** A standard OAuth 2.0 authorization-code flow with the exchange done
+  server-side. `GET /api/auth/providers` tells the browser whether Google is
+  configured. `GET /api/auth/google` redirects with a signed 10-minute state JWT;
+  the callback verifies it, exchanges the code, requires a verified Google email,
+  matches an existing user by email, or creates an instructor. The app token is
+  returned to `/auth/callback` in the URL fragment. `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET` and an optional `GOOGLE_REDIRECT_URI` live in environment
+  variables.
+- **Rejected:** Embedding a client secret or access token in the browser; trusting
+  an email from the client; adding a separate `GoogleAccount` table and migration
+  for a feature that may not be enabled; auto-creating staff; and showing a button
+  that fails only after a click.
+- **Why:** The brief is a studio operations app, not an OAuth provider, so Google
+  is additive. Server-side exchange keeps the secret off the client, the signed
+  stateless state avoids a session store, and the fragment keeps the JWT out of
+  access logs. Matching on a Google-verified email is the same identity rule most
+  consumer apps use, and it lets an existing instructor keep their sessions and
+  history when they switch sign-in method.
+- **Verification:** Tests cover the state round-trip and tamper rejection, the
+  unconfigured redirect, incomplete callbacks, an existing staff account keeping
+  its role, a new verified email becoming an instructor, an unverified email
+  being rejected, and a failed code exchange. The UI was checked with Google
+  unconfigured: the button is disabled and the page explains why instead of
+  dead-ending. A real Google consent screen cannot be exercised without the
+  owner's OAuth client, so that leg is configuration-gated rather than claimed.
+- **Trade-off:** Google is disabled on the live demo until the owner creates an
+  OAuth client and adds the two environment variables in Render. Sign-in is
+  linked by email rather than by a stored Google subject id, so changing a
+  Google account's email would require the new email to match the studio account.
+  No unlink/manage-identities UI exists. If Google sign-in becomes central, the
+  next step is an identities table keyed by provider subject plus account
+  linking settings.
 
