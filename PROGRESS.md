@@ -300,6 +300,10 @@ co-instructors, booking search and docs.
 | Live Render registration | The public form created an instructor (`Robin Vale`), signed them in, and landed on the scoped dashboard with no console errors |
 | Live Render registered login | Signed out and back in with the registered password; the same instructor account loaded |
 | Live Render Google state | `/api/auth/providers` returns `{ google: false, registration: true }`; the button is disabled with an explanation rather than offering a dead link |
+| OAuth callback replacement (local) | Signed in as staff, then opened `/auth/callback#token=<instructor token>`; the session switched to the instructor and the hash was cleared. An invalid token showed the sign-in-failed screen and cleared the session |
+| OAuth error states (live) | Full-page `/login#error=…` loads mapped denied, invalid-state, unconfigured and unverified-email slugs to readable messages and removed the hash |
+| Registration errors (local) | Duplicate email showed “An account with that email already exists”; mismatched passwords were blocked before any request |
+| Sign out and 404 (live) | Sign out cleared the token and returned to `/login`; an unknown SPA route rendered the 404 page with a dashboard link |
 
 ## Known issues / notes
 

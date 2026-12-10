@@ -119,6 +119,9 @@ covered by an automated test.
    to a server or access log. The page stores the token, calls
    `GET /api/auth/me`, and enters the app. Failures redirect to
    `/login#error=<code>`, which the sign-in page turns into a readable message.
+   The callback route is intentionally not wrapped in the public-only guard: an
+   incoming token must replace whatever session the tab currently holds, rather
+   than being skipped because an older user is still signed in.
 6. Both registration and Google sign-in are rate limited, and both ultimately
    issue the same 12-hour JWT described above. The callback is stateless: the
    signed state proves the flow started at this API without a session store.

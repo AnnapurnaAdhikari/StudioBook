@@ -1,8 +1,8 @@
 # Submission
 
-> Status: complete. Phase 0, Goals 1–10 and the deployment are done. The
-> application is live on Render with a seeded PostgreSQL database, and every
-> claim below was verified against the public URL.
+> Status: complete. Phase 0, Goals 1–10, the deployment and the public auth
+> extension are done. The application is live on Render with a seeded PostgreSQL
+> database, and every claim below was verified against the public URL.
 
 ## Links
 
@@ -95,6 +95,10 @@ failing after a click.
 | Registration UI | The public form created an instructor, signed them in, and showed the scoped dashboard |
 | Registered login | The same account signed out and back in with its password |
 | Google capability | `/api/auth/providers` returns `{ google: false, registration: true }`; the live button is disabled with an explanation until OAuth env vars are added |
+| OAuth callback edge | Returning to `/auth/callback` while another session was active replaced that session (verified locally with real JWTs); an invalid token showed the failure screen and cleared the session |
+| Auth error states | Denied, invalid-state, unconfigured and unverified-email redirects each rendered a readable message on the live sign-in page |
+| Duplicate registration | The live API returned `409 EMAIL_IN_USE`, and the form showed “An account with that email already exists” without signing anyone in |
+| Sign out and 404 | Sign out cleared the session and returned to `/login`; an unknown route rendered the 404 page |
 | Browser console | No new application errors on the live staff, instructor or registration flows |
 
 **Free-tier notes**
