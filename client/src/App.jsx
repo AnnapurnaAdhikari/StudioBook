@@ -3,6 +3,8 @@ import AppLayout from './components/layout/AppLayout.jsx';
 import ProtectedRoute, { PublicOnlyRoute } from './components/ProtectedRoute.jsx';
 import { RequireRole } from './components/RoleGuard.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ClassesPage from './pages/ClassesPage.jsx';
 import ClassDetailPage from './pages/ClassDetailPage.jsx';
@@ -22,6 +24,24 @@ export default function App() {
         element={
           <PublicOnlyRoute>
             <LoginPage />
+          </PublicOnlyRoute>
+        }
+      />
+
+      <Route
+        path="/register"
+        element={
+          <PublicOnlyRoute>
+            <RegisterPage />
+          </PublicOnlyRoute>
+        }
+      />
+
+      <Route
+        path="/auth/callback"
+        element={
+          <PublicOnlyRoute>
+            <AuthCallbackPage />
           </PublicOnlyRoute>
         }
       />

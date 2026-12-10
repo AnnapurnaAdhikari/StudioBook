@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { fetchMe, loginRequest, logoutRequest } from '../api/auth.js';
+import {
+  fetchMe,
+  loginRequest,
+  logoutRequest,
+  registerRequest,
+} from '../api/auth.js';
 import { getStoredToken, setStoredToken } from '../api/client.js';
 
 const AuthContext = createContext(null);
@@ -50,6 +55,28 @@ export function AuthProvider({ children }) {
     return result.user;
   }, []);
 
+  const register = useCallback(async (payload) => {
+    const result = await registerRequest(payload);
+    setStoredToken(result.token);
+    setUser(result.user);
+    return result.user;
+  }, []);
+
+  // Used after an OAuth redirect, where the server returns a token but the app
+  // has not yet verified it or loaded the matching user.
+  const completeLogin = useCallback(async (token) => {
+    setStoredToken(token);
+    try {
+      const currentUser = await fetchMe();
+      setUser(currentUser);
+      return currentUser;
+    } catch (error) {
+      setStoredToken(null);
+      setUser(null);
+      throw error;
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
@@ -68,9 +95,11 @@ export function AuthProvider({ children }) {
       isStaff: user?.role === 'STAFF',
       isInstructor: user?.role === 'INSTRUCTOR',
       login,
+      register,
+      completeLogin,
       logout,
     }),
-    [user, initializing, login, logout],
+    [user, initializing, login, register, completeLogin, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
