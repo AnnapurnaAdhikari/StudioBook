@@ -15,3 +15,18 @@ export const loginLimiter = rateLimit({
     },
   },
 });
+
+// Account creation is cheaper to abuse than login (it writes rows), so it has
+// its own ceiling. The test environment keeps the same high ceiling as login.
+export const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: env.NODE_ENV === 'test' ? 10_000 : 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    error: {
+      message: 'Too many sign-up attempts. Please try again later.',
+      code: 'RATE_LIMITED',
+    },
+  },
+});

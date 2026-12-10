@@ -14,6 +14,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().default('12h'),
   CLIENT_ORIGIN: z.string().default(defaultClientOrigin),
+  // Optional Google OAuth. When either value is absent the Google button is
+  // reported as unavailable instead of failing at click time.
+  GOOGLE_CLIENT_ID: z.string().trim().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
+  GOOGLE_REDIRECT_URI: z.string().trim().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -39,3 +44,11 @@ if (
 export const allowedOrigins = env.CLIENT_ORIGIN.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+// The first allowed origin is where an OAuth callback sends the browser back.
+export const primaryClientOrigin = allowedOrigins[0] || 'http://localhost:5173';
+
+// Public origin of this API. Render exposes it as RENDER_EXTERNAL_URL; locally
+// the API runs on its own port and Google redirects there directly.
+export const apiOrigin =
+  process.env.RENDER_EXTERNAL_URL || `http://localhost:${env.PORT}`;
